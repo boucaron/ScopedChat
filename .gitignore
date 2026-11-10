@@ -6,9 +6,8 @@ dist-ssr/
 *.local
 .DS_Store
 
-# Editor / backup files
-# e.g. VS Code, and the project's own scratch files
-'.#*'
-'#'*'#'
-package.json~
+# Editor / backup files (Emacs volatile-lock, Emacs backup, generic tilde backup)
+.#*
+#*#
+*~
 *.log
