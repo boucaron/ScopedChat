@@ -8,6 +8,6 @@ dist-ssr/
 
 # Editor / backup files (Emacs volatile-lock, Emacs backup, generic tilde backup)
 .#*
-#*#
+\#*#
 *~
 *.log
