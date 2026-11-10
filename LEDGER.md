@@ -125,6 +125,11 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   from `vue`.
 - **[Setup] git init + .gitignore** — initialized the repo; `node_modules/`,
   `.env*`, `dist/`, editor scratch/backup files are ignored.
+- **[Feature] Clear button** — `clearSession()` in App.vue sets
+  `session.value.items = []` and resets selection. Empties the current session's
+  messages while keeping the session and its system prompt (distinct from `New`,
+  which starts a brand-new session, and `Remove`, which hides selected turns).
+  Button labeled "Clear", next to "New".
 
 ### TODO / open items
 
