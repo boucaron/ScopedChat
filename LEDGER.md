@@ -133,6 +133,11 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 
 ### TODO / open items
 
+- **[PENDING] Fork in a new window** — replace in-`fork` with opening a new
+  browser window containing the projection as an independent session (isolated
+  via `sessionStorage` transfer + `fcp_fork_session` key). Spec in
+  `FORK_NEW_WINDOW.md`; `App.vue` only.
+
 - Verify a full send succeeds (200/202 + streaming) after the reactive fix;
   confirm the "Working memory" panel updates live and matches the
   `PAYLOAD_TO_MODEL` console line.
