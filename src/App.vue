@@ -1,0 +1,142 @@
+<script setup>
+import { ref, computed, watch, onMounted, reactive } from 'vue'
+import { appendItem, hideItems, newSession, projection } from './session.js'
+import { buildMessages } from './memory.js'
+import { streamChat } from './llm.js'
+import { loadActive, setActive, getSession, saveSession, listSessions, exportAll, importAll } from './store.js'
+
+const endpoint = ref((import.meta.env.VITE_ENDPOINT || '').trim() || 'http://localhost:8080/v1')
+const sysInput = ref('')
+const msgInput = ref('')
+const busy = ref(false)
+const activeId = ref(loadActive())
+const selected = ref(new Set())
+const streamText = ref('')
+const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
+const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
+
+function onModelInput(e) {
+  const v = e.target.value
+  modelInput.value = v
+  if (v) localStorage.setItem('model', v)
+  else localStorage.removeItem('model')
+}
+
+function onKeyInput(e) {
+  const v = e.target.value
+  keyInput.value = v
+  if (v) localStorage.setItem('apiKey', v)
+  else localStorage.removeItem('apiKey')
+}
+
+const sessions = computed(() => listSessions())
+const session = computed(() => reactive(getSession(activeId.value) || newSession()))
+
+const proj = computed(() => projection(session.value.items))
+
+function requestExtra() {
+  return { model: modelInput.value, reasoning_format: 'auto', reasoning_control: true, backend_sampling: false, timings_per_token: true }
+}
+
+// Exact body the request POSTs, so the working memory always mirrors what's sent.
+const payload = computed(() => Object.assign({ messages: buildMessages(session.value), stream: true }, requestExtra()))
+
+function ensure() {
+  if (!getSession(activeId.value)) { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id }
+  sysInput.value = session.value.system || ''
+}
+onMounted(ensure)
+
+watch(activeId, () => { selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || '' })
+watch(() => session.value.system, v => sysInput.value = v || '')
+watch(sysInput, v => { session.value.system = v })
+watch(session, s => { if (s) saveSession(s) }, { deep: true })
+
+function sel(seq) { return selected.value.has(seq) }
+function toggle(seq) { selected.value.has(seq) ? selected.value.delete(seq) : selected.value.add(seq) }
+
+async function send() {
+  const text = msgInput.value.trim()
+  if (!text) return
+  const items = appendItem(session.value.items, 'user', text)
+  session.value.items = items
+  msgInput.value = ''
+  await reply(items)
+}
+
+async function reply(userItems) {
+  busy.value = true; streamText.value = ''
+  const items = [...userItems]
+  const slot = { seq: items.length + 1, role: 'assistant', content: '', hidden: false }
+  items.push(slot)
+  session.value.items = items
+  try {
+    console.log('PAYLOAD_TO_MODEL', payload.value)
+    await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra())
+    if (!slot.content) slot.content = '(empty response)'
+  } catch (e) { slot.content = 'error: ' + e.message }
+  finally { busy.value = false }
+}
+function fork(isSel) {
+  const src = session.value
+  const copy = src.items.filter(it => !it.hidden && (!isSel || selected.value.has(it.seq))).map(it => ({ ...it }))
+  if (isSel && !copy.length) { alert('Select items first') ; return }
+  const s = newSession(src.id, src.system); s.items = copy
+  saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set()
+}
+
+function remove() {
+  if (!selected.value.size) { alert('Select items first') ; return }
+  session.value.items = hideItems(session.value.items, [...selected.value])
+  selected.value = new Set()
+}
+
+function newNow() { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set() }
+
+function onFile(e) {
+  const f = e.target.files[0]; if (!f) return
+  const r = new FileReader()
+  r.onload = () => { importAll(r.result); const ids = Object.keys(listSessions().reduce((m, s) => (m[s.id] = 1, m), {})); if (ids.length) { setActive(ids[0]); activeId.value = ids[0] } }
+  r.readAsText(f); e.target.value = ''
+}
+</script>
+
+<template>
+  <header style="padding:8px;border-bottom:1px solid #ccc;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+    <strong>Forkable Chat POC</strong>
+    <input :value="endpoint" @input="endpoint = $event.target.value" placeholder="llama.cpp endpoint (http://host:8080/v1)" style="flex:1;min-width:240px" />
+    <input type="password" :value="keyInput" @input="onKeyInput($event)" placeholder="API key" style="min-width:180px" />
+    <input :value="modelInput" @input="onModelInput($event)" placeholder="model (required)" style="min-width:220px" />
+    <button @click="newNow">New</button>
+    <button @click="fork(false)">Fork</button>
+    <button @click="fork(true)">Fork selection</button>
+    <button @click="remove">Remove from context</button>
+    <button @click="exportAll">Export</button>
+    <label style="cursor:pointer">Import<input type="file" accept="application/json" @change="onFile" style="display:none" /></label>
+  </header>
+
+  <div style="display:flex;gap:12px;padding:12px">
+    <section style="flex:1">
+      <div v-for="it in session.items" :key="it.seq" style="border:1px solid #eee;border-radius:6px;padding:6px 8px;margin:4px 0;:hover{background:#fafafa}">
+        <label style="display:flex;align-items:center;gap:8px">
+          <input type="checkbox" :checked="sel(it.seq)" @change="toggle(it.seq)" />
+          <strong>{{ it.role }}</strong>
+          <span :style="{ opacity: it.hidden ? 0.4 : 1 }">{{ it.content }}</span>
+        </label>
+      </div>
+      <div v-if="!session.items.length" style="color:#888;padding:8px">No messages yet.</div>
+    </section>
+
+    <aside style="width:320px;border-left:1px solid #eee;padding-left:12px">
+      <h3>Working memory (sent to model)</h3>
+      <textarea :value="JSON.stringify(payload.value, null, 2)" readonly rows="16" style="width:100%;font-family:monospace;font-size:12px" />
+      <p v-if="streamText" style="white-space:pre-wrap">{{ streamText }}</p>
+    </aside>
+  </div>
+
+  <footer style="position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:8px;border-top:1px solid #ccc;background:#fff">
+    <textarea v-model="msgInput" :rows="3" :disabled="busy" style="flex:1;font-size:14px" placeholder="Message… (Ctrl/Cmd+Enter to send)" />
+    <button @click="send" :disabled="busy || !msgInput.trim()">{{ busy ? '…' : 'Send' }}</button>
+  </footer>
+</template>
+

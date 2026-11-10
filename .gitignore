@@ -1,0 +1,14 @@
+node_modules/
+.env
+.env.*
+dist/
+dist-ssr/
+*.local
+.DS_Store
+
+# Editor / backup files
+# e.g. VS Code, and the project's own scratch files
+'.#*'
+'#'*'#'
+package.json~
+*.log
