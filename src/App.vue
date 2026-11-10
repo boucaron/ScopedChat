@@ -93,6 +93,8 @@ function remove() {
 
 function newNow() { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set() }
 
+function clearSession() { session.value.items = []; selected.value = new Set() }
+
 function onFile(e) {
   const f = e.target.files[0]; if (!f) return
   const r = new FileReader()
@@ -108,6 +110,7 @@ function onFile(e) {
     <input type="password" :value="keyInput" @input="onKeyInput($event)" placeholder="API key" style="min-width:180px" />
     <input :value="modelInput" @input="onModelInput($event)" placeholder="model (required)" style="min-width:220px" />
     <button @click="newNow">New</button>
+    <button @click="clearSession">Clear</button>
     <button @click="fork(false)">Fork</button>
     <button @click="fork(true)">Fork selection</button>
     <button @click="remove">Remove from context</button>
