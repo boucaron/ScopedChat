@@ -64,7 +64,30 @@ const session = computed(() => {
 const proj = computed(() => projection(session.value.items))
 
 function requestExtra() {
-  return { model: modelInput.value, reasoning_format: 'auto', reasoning_control: true, backend_sampling: false, timings_per_token: true }
+  return {
+    model: modelInput.value,
+    reasoning_format: 'auto',
+    reasoning_control: true,
+    backend_sampling: false,
+    timings_per_token: true,
+    // Reference-client extras so the POSTed payload fully matches the
+    // documented-working body in LEDGER.md / FORK_NEW_WINDOW.md. They are
+    // visible live in the "Working memory" panel (payload computed).
+    return_progress: true,
+    sse_ping_interval: 1,
+    tools: [
+      { type: 'function', function: {
+        name: 'get_datetime',
+        description: 'Returns the current local date and time in ISO 8601 format, with the IANA time zone name',
+        parameters: { type: 'object', properties: {}, required: [] }
+      } },
+      { type: 'function', function: {
+        name: 'get_info',
+        description: 'Get runtime info (OS name), may call when user asks about local files or shell commands',
+        parameters: { type: 'object', properties: {}, required: [] }
+      } }
+    ]
+  }
 }
 
 // Exact body the request POSTs, so the working memory always mirrors what's sent.
@@ -86,15 +109,19 @@ onMounted(() => {
       return
     }
     let s = null
-    const transfer = sessionStorage.getItem('fcp_fork')
-    if (transfer) {
+    // One-time payload transferred from the parent window. localStorage is
+    // shared across same-origin tabs (unlike sessionStorage, which lives per
+    // top-level browsing context and is NOT reliably handed to a window.open
+    // popup), so this cross-tab transfer works in a new tab too.
+    const pending = localStorage.getItem('fcp_fork_pending')
+    if (pending) {
       try {
-        const d = JSON.parse(transfer)
+        const d = JSON.parse(pending)
         s = newSession(null, d.system || ''); s.items = d.items || []
       } catch {}
-      sessionStorage.removeItem('fcp_fork')   // one-time transfer
+      localStorage.removeItem('fcp_fork_pending')   // one-time
     }
-    if (!s) s = newSession(null, '')           // fallback if no transfer persisted
+    if (!s) s = newSession(null, '')           // fallback if no pending transfer
     forkStore = { [s.id]: s }; forkActiveId = s.id
     forkMode.value = true
     saveForkStore()
@@ -164,7 +191,8 @@ function fork(isSel) {
     it => !it.hidden && (!isSel || selected.value.has(it.seq))
   ).map(it => ({ ...it }))
   if (isSel && !items.length) { alert('Select items first'); return }
-  sessionStorage.setItem('fcp_fork', JSON.stringify({ system: src.system, items }))
+  // Cross-tab, one-time payload — same key onMounted reads on the child side.
+  localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
   window.open((window.location.origin || '') + '/#fork=1', '_blank')
 }
 
@@ -205,6 +233,12 @@ function modify(seq) {
   pendingEditDraft = last.content
 }
 function saveEdit(it) {
+  // No-op edit: just close the editor without churning the working memory.
+  if (it.content === editDraft.value) {
+    editingSeq.value = null
+    editDraft.value = ''
+    return
+  }
   it.content = editDraft.value
   editingSeq.value = null
   editDraft.value = ''

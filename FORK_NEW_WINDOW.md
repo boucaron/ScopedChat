@@ -12,8 +12,11 @@ untouched.
 `localStorage` is shared across same-origin tabs. If the forked window set
 `activeId` / called `saveSession`, it would clobber the parent's active session.
 Solution: the forked window keeps its own session under a dedicated key + its own
-`forkId`, so the two windows never interfere. The payload is transferred via
-`sessionStorage` (per-tab, not shared) to avoid URL length limits.
+`forkId`, so the two windows never interfere. The payload is transferred to the
+child via a **one-time `localStorage` key (`fcp_fork_pending`)** — shared across
+same-origin tabs — to avoid URL length limits. Note that `sessionStorage` is per
+top-level browsing context and is NOT reliably handed to a `window.open`
+popup, so it can't be used for this cross-tab transfer.
 
 ## Files
 
@@ -38,7 +41,7 @@ function fork(isSel) {
     it => !it.hidden && (!isSel || selected.value.has(it.seq))
   ).map(it => ({ ...it }))
   if (isSel && !items.length) { alert('Select items first'); return }
-  sessionStorage.setItem('fcp_fork', JSON.stringify({ system: src.system, items }))
+  localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
   window.open((window.location.origin || '') + '/#fork=1', '_blank')
 }
 ```
@@ -74,15 +77,15 @@ watch(session, s => {
 
 ```js
 onMounted(() => {
-  const raw = sessionStorage.getItem('fcp_fork')
-  if (raw) {
+  const pending = localStorage.getItem('fcp_fork_pending')
+  if (pending) {
     try {
-      const d = JSON.parse(raw)
+      const d = JSON.parse(pending)
       const s = newSession(null, d.system || ''); s.items = d.items || []
       forkId = s.id; activeId.value = s.id; forkMode.value = true
       localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
     } catch {}
-    sessionStorage.removeItem('fcp_fork')   // one-time transfer
+    localStorage.removeItem('fcp_fork_pending')   // one-time transfer
   } else if (!forkMode.value) {
     ensure()
     sysInput.value = session.value.system || ''
@@ -94,8 +97,9 @@ onMounted(() => {
 
 - `ensure()` must NOT run in fork mode — it would create a normal session under a
   fresh id and clobber. Handled by the `else if` above.
-- `sessionStorage` transfers the payload once; the forked session persists in
-  `fcp_fork_session` (localStorage), so refreshing the fork window survives.
+- The one-time `localStorage` payload is read + deleted on child mount; the
+  forked session persists in the per-window `fcp_fork_store` (localStorage), so
+  refreshing the fork window survives (its own `fcp_fork_active` id is reloaded).
 - No model/api-key transfer needed: the forked window reads the same localStorage
   values already present.
 - Optional later: compress the payload (pako) if forks grow large.

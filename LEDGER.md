@@ -168,21 +168,40 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   into that window's own store), and refreshing a forked window no longer loses
   isolation (previously it fell through to `ensure()` and showed the parent
   session).
+- **[Verify/Harden] Fork-window refresh + Modify/Send (code review + build)** —
+  confirmed the production Vite build passes (`npm run build`). Reviewed the full
+  fork flow: refresh rehydrates from `fcp_fork_store` when `#fork=1` is set (so
+  fork isolation survives a reload); `modify()` branches into THIS window's
+  `forkStore` and arms the pending inline edit; `send()`/`reply()` mutate the
+  reactive fork session and the deep `session` watch persists it. **Fixed a real
+  fragility:** the fork payload was handed to the child via `sessionStorage`,
+  which is per top-level browsing context and is NOT reliably shared with a
+  `window.open` popup/new tab — so Fork / Fork-selection could open an empty
+  fork. Replaced it with a one-time cross-tab `localStorage` key
+  (`fcp_fork_pending`) that the child reads + deletes on mount. Verified by code
+  review; a live server send + real-browser test still need the external
+  llama.cpp server.
+- **[Feature] Request payload now matches the reference client** — `requestExtra()
+` now emits the documented working extras (`return_progress: true`,
+  `sse_ping_interval: 1`, and `tools` = get_datetime / get_info), so the
+  "Working memory" panel (the actual POST body) fully mirrors the payload in
+  LEDGER.md / FORK_NEW_WINDOW.md.
+- **[Fix] No-op Save no longer resends** — `saveEdit()` short-circuits when the
+  edited text equals the current turn, so Save without changes only closes the
+  editor instead of churning the working memory via `sendAll()`.
 
 ### TODO / open items
 
-- Verify a full send succeeds (200/202 + streaming) after the reactive fix;
-  confirm the "Working memory" panel updates live and matches the
-  `PAYLOAD_TO_MODEL` console line.
-- Verify a forked window survives refresh and that Modify + Send work in it
-  (browser test; Vite build passes).
-- Optional: session switching (back/forward) inside a forked window — currently
-  a window is single-session-at-a-time like the parent.
-- Optional: expose `return_progress`, `sse_ping_interval`, and `tools` as
-  settings so the app can match the reference client payload fully.
-- Optional: a "Clear key/model" affordance, and per-endpoint model storage.
-- Optional: guard `sendAll()` so it does not resend when the saved text is
-  unchanged (currently resends on every Save).
+- **Live send / browser test (blocked on infra):** a full send (200 + streaming)
+  and the Fork-window-refresh + Modify/Send flow in a real browser need the
+  running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
+  available in this session. The Vite build passes and the logic is code-reviewed
+  (see DONE above). The "Working memory" panel now renders the exact POST body.
+- **Optional:** surface `return_progress` / `sse_ping_interval` / `tools` as
+  header toggles (currently hardcoded to the reference-client defaults).
+- **Optional:** session switching (back/forward) inside a forked window — a
+  window stays single-session-at-a-time like the parent.
+- **Optional:** a "Clear key/model" affordance, and per-endpoint model storage.
 
 ---
 
