@@ -127,7 +127,10 @@ function newNow() {
   const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set()
 }
 
-function clearSession() { session.value.items = []; selected.value = new Set() }
+function clearSession() {
+  if (session.value.items.length && !window.confirm('Clear all messages from the current session?')) return
+  session.value.items = []; selected.value = new Set()
+}
 
 function onFile(e) {
   const f = e.target.files[0]; if (!f) return
