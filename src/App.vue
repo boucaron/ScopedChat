@@ -19,6 +19,9 @@ const forkMode = ref(false)
 let forkId = null
 const FORK_SESSION_KEY = 'fcp_fork_session'
 
+const editingSeq = ref(null)
+const editDraft = ref('')
+
 function onModelInput(e) {
   const v = e.target.value
   modelInput.value = v
@@ -76,7 +79,7 @@ onMounted(() => {
     sysInput.value = session.value.system || ''
   }
 })
-watch(activeId, () => { selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || '' })
+watch(activeId, () => { selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || ''; editingSeq.value = null; editDraft.value = '' })
 watch(() => session.value.system, v => sysInput.value = v || '')
 watch(sysInput, v => { session.value.system = v })
 watch(session, s => {
@@ -133,6 +136,29 @@ function restore() {
   )
   selected.value = new Set()
 }
+// Branch at a user turn into a new session (fork-like), then edit that turn.
+// Only available in a normal session (not inside an isolated fork/new window).
+function modify(seq) {
+  if (forkMode.value) { alert('Modify is not available in a forked session'); return }
+  const items = session.value.items
+  const idx = items.findIndex(it => it.seq === seq)
+  if (idx < 0) return
+  const s = newSession(session.value.id, session.value.system)
+  s.items = items.slice(0, idx + 1)          // up to and including the target turn
+  saveSession(s); setActive(s.id); activeId.value = s.id
+  const last = s.items[s.items.length - 1]
+  editingSeq.value = last.seq
+  editDraft.value = last.content
+}
+function saveEdit(it) {
+  it.content = editDraft.value
+  editingSeq.value = null
+  editDraft.value = ''
+}
+function cancelEdit() {
+  editingSeq.value = null
+  editDraft.value = ''
+}
 
 function newNow() {
   window.open((window.location.origin || '') + '/#new=1', '_blank')
@@ -170,10 +196,18 @@ function onFile(e) {
   <div style="display:flex;gap:12px;padding:12px">
     <section style="flex:1">
       <div v-for="it in session.items" :key="it.seq" style="border:1px solid #eee;border-radius:6px;padding:6px 8px;margin:4px 0;:hover{background:#fafafa}">
-        <label style="display:flex;align-items:center;gap:8px">
+        <div v-if="editingSeq === it.seq">
+          <textarea v-model="editDraft" rows="3" style="width:100%;font-size:13px" />
+          <div style="display:flex;gap:6px;margin-top:4px">
+            <button @click="saveEdit(it)">Save</button>
+            <button @click="cancelEdit">Cancel</button>
+          </div>
+        </div>
+        <label v-else style="display:flex;align-items:center;gap:8px">
           <input type="checkbox" :checked="sel(it.seq)" @change="toggle(it.seq)" />
           <strong>{{ it.role }}</strong>
           <span :style="{ opacity: it.hidden ? 0.4 : 1 }">{{ it.content }}</span>
+          <button v-if="it.role === 'user'" @click="modify(it.seq)">Modify</button>
         </label>
       </div>
       <div v-if="!session.items.length" style="color:#888;padding:8px">No messages yet.</div>
