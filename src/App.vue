@@ -162,6 +162,15 @@ function saveEdit(it) {
   it.content = editDraft.value
   editingSeq.value = null
   editDraft.value = ''
+  // Edit committed: resend the whole chat so the edited turn gets a fresh,
+  // consistent assistant reply (replacing any reply that predated the edit).
+  sendAll()
+}
+// Send the entire current session to the LLM to regenerate the next response.
+function sendAll() {
+  const items = session.value.items
+  if (!items.length || busy.value) return
+  reply([...items])
 }
 function cancelEdit() {
   editingSeq.value = null
