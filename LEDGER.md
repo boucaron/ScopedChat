@@ -83,11 +83,12 @@ POST `/v1/chat/completions`, auth header `Authorization: Bearer <apiKey>`.
 }
 ```
 
-The app currently sends the `messages` plus `stream:true` and the reasoning flags
+The app sends the `messages` plus `stream:true` and the reasoning flags
 (`model`, `reasoning_format`, `reasoning_control`, `backend_sampling`,
 `timings_per_token`) via `requestExtra()`. The `tools`, `return_progress`, and
-`sse_ping_interval` fields are **optional extras** the reference client sends —
-NOT yet included in the app.
+`sse_ping_interval` fields are the optional extras the reference client sends and
+are now surfaced as header toggles (`Request settings` row) — defaulting to the
+working values above and persisted in `localStorage`.
 
 ---
 
@@ -218,6 +219,19 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 
 ### TODO / open items
 
+- **[Feature] Optional request settings surfaced as header toggles (DONE — offline)**
+  `return_progress`, `sse_ping_interval`, and the per-tool `tools` (get_datetime /
+  get_info) are now user-controllable from a controls row in the header instead
+  of being hardcoded. Defaults mirror the documented-working reference-client
+  body; each setting persists to `localStorage` (`fcp_return_progress`,
+  `fcp_sse_ping_interval`, `fcp_use_tools`, `fcp_tool_time`, `fcp_tool_info`).
+  `requestExtra()` only emits `sse_ping_interval`/`tools` when enabled and
+  builds the `tools` array from the checked per-tool toggles. Verified: `npm run
+  build` clean, `npm test` green (3), and the "Working memory" panel still
+  renders the exact POST body (defaults reproduce the previous hardcoded body).
+  Note: the effect of these toggles on a real model response still needs the
+  live llama.cpp server to confirm.
+
 - **Live send / browser test (blocked on infra):** a full send (200 + streaming)
   and the Fork-window-refresh + Modify/Send flow in a real browser need the
   running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
@@ -225,8 +239,11 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   send path is now confirmed by a mounted component test (`npm test` green);
   only the live-server send is unconfirmed. The "Working memory" panel now
   renders the exact POST body.
-- **Optional:** surface `return_progress` / `sse_ping_interval` / `tools` as
-  header toggles (currently hardcoded to the reference-client defaults).
+- ~~**Optional:** surface `return_progress` / `sse_ping_interval` / `tools` as
+  header toggles~~ — **DONE** (see above; each setting persists to
+  localStorage).
+- **Optional:** session switching (back/forward) inside a forked window — a
+  window stays single-session-at-a-time like the parent.
 - **Optional:** session switching (back/forward) inside a forked window — a
   window stays single-session-at-a-time like the parent.
 - **Optional:** a "Clear key/model" affordance, and per-endpoint model storage.
@@ -266,8 +283,9 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   browser still need the running llama.cpp server.
   Fork-window-refresh + Modify/Send flow in a real browser still need the
   running llama.cpp server (`http://localhost:8080/v1` + key/model).
-- Optional: header toggles for return_progress/sse_ping_interval/tools; the
-  remaining optional TODOs.
+- Optional: session switching inside a forked window (single-session-at-a-time
+  like the parent).
+- Optional: a "Clear key/model" affordance, and per-endpoint model storage.
 
 ---
 

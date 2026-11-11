@@ -14,6 +14,16 @@ const selected = ref(new Set())
 const streamText = ref('')
 const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
 const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
+// Optional request settings surfaced as header toggles. They default to the
+// reference-client's documented-working values and are user-tweakable.
+const rpProgress = ref(localStorage.getItem('fcp_return_progress') !== 'false')
+// '' means "use default (1)" for the interval input.
+const pingInput = ref(localStorage.getItem('fcp_sse_ping_interval') || '1')
+const useTools = ref(localStorage.getItem('fcp_use_tools') !== 'false')
+const toolsTime = ref(localStorage.getItem('fcp_tool_time') !== 'false')
+const toolsInfo = ref(localStorage.getItem('fcp_tool_info') !== 'false')
+
+function persistSetting(k, v) { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) }
 
 const forkMode = ref(false)
 // Isolated session store for a forked window. Mirrors fcp_sessions / fcp_active
@@ -64,30 +74,34 @@ const session = computed(() => {
 const proj = computed(() => projection(session.value.items))
 
 function requestExtra() {
-  return {
+  const extra = {
     model: modelInput.value,
     reasoning_format: 'auto',
     reasoning_control: true,
     backend_sampling: false,
-    timings_per_token: true,
-    // Reference-client extras so the POSTed payload fully matches the
-    // documented-working body in LEDGER.md / FORK_NEW_WINDOW.md. They are
-    // visible live in the "Working memory" panel (payload computed).
-    return_progress: true,
-    sse_ping_interval: 1,
-    tools: [
-      { type: 'function', function: {
-        name: 'get_datetime',
-        description: 'Returns the current local date and time in ISO 8601 format, with the IANA time zone name',
-        parameters: { type: 'object', properties: {}, required: [] }
-      } },
-      { type: 'function', function: {
-        name: 'get_info',
-        description: 'Get runtime info (OS name), may call when user asks about local files or shell commands',
-        parameters: { type: 'object', properties: {}, required: [] }
-      } }
-    ]
+    timings_per_token: true
   }
+  // Optional extras, now user-controllable from the header toggles below.
+  if (rpProgress.value) extra.return_progress = true
+  const ping = Number(pingInput.value)
+  if (Number.isFinite(ping) && ping >= 0) extra.sse_ping_interval = ping
+  const tools = []
+  if (toolsTime.value) {
+    tools.push({ type: 'function', function: {
+      name: 'get_datetime',
+      description: 'Returns the current local date and time in ISO 8601 format, with the IANA time zone name',
+      parameters: { type: 'object', properties: {}, required: [] }
+    } })
+  }
+  if (toolsInfo.value) {
+    tools.push({ type: 'function', function: {
+      name: 'get_info',
+      description: 'Get runtime info (OS name), may call when user asks about local files or shell commands',
+      parameters: { type: 'object', properties: {}, required: [] }
+    } })
+  }
+  if (useTools.value && tools.length) extra.tools = tools
+  return extra
 }
 
 // Exact body the request POSTs, so the working memory always mirrors what's sent.
@@ -309,6 +323,15 @@ function onFile(e) {
     <button @click="exportAll">Export</button>
     <label style="cursor:pointer">Import<input type="file" accept="application/json" @change="onFile" style="display:none" /></label>
   </header>
+
+  <div style="display:flex;gap:14px;padding:6px 8px;border-bottom:1px solid #eee;flex-wrap:wrap;align-items:center;font-size:13px">
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="rpProgress" @change="rpProgress=$event.target.checked; persistSetting('fcp_return_progress', rpProgress.value)" /> <code>return_progress</code></label>
+    <label style="display:flex;align-items:center;gap:4px">sse_ping_interval<input type="number" min="0" step="1" :value="pingInput" @input="pingInput=$event.target.value; persistSetting('fcp_sse_ping_interval', pingInput.value)" style="width:56px" /></label>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="useTools" @change="useTools=$event.target.checked; persistSetting('fcp_use_tools', useTools.value)" /> tools</label>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="toolsTime" @change="toolsTime=$event.target.checked; persistSetting('fcp_tool_time', toolsTime.value)" /> get_datetime</label>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="toolsInfo" @change="toolsInfo=$event.target.checked; persistSetting('fcp_tool_info', toolsInfo.value)" /> get_info</label>
+    <span style="color:#888">(tweak the optional request body; defaults shown mirror the reference client)</span>
+  </div>
 
   <div style="display:flex;gap:12px;padding:12px">
     <section style="flex:1">
