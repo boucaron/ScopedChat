@@ -122,7 +122,10 @@ function remove() {
   selected.value = new Set()
 }
 
-function newNow() { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set() }
+function newNow() {
+  if (session.value.items.length && !window.confirm('Start a new session? Current messages will be lost.')) return
+  const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set()
+}
 
 function clearSession() { session.value.items = []; selected.value = new Set() }
 
