@@ -67,6 +67,10 @@ onMounted(() => {
       localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
     } catch {}
     sessionStorage.removeItem('fcp_fork')   // one-time transfer
+  } else if (location.hash.includes('new=1')) {
+    const s = newSession(null, '')
+    forkId = s.id; activeId.value = s.id; forkMode.value = true
+    localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
   } else if (!forkMode.value) {
     ensure()
     sysInput.value = session.value.system || ''
@@ -123,8 +127,7 @@ function remove() {
 }
 
 function newNow() {
-  if (session.value.items.length && !window.confirm('Start a new session? Current messages will be lost.')) return
-  const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set()
+  window.open((window.location.origin || '') + '/#new=1', '_blank')
 }
 
 function clearSession() {
