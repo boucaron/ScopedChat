@@ -15,6 +15,10 @@ const streamText = ref('')
 const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
 const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
 
+const forkMode = ref(false)
+let forkId = null
+const FORK_SESSION_KEY = 'fcp_fork_session'
+
 function onModelInput(e) {
   const v = e.target.value
   modelInput.value = v
@@ -30,7 +34,15 @@ function onKeyInput(e) {
 }
 
 const sessions = computed(() => listSessions())
-const session = computed(() => reactive(getSession(activeId.value) || newSession()))
+const session = computed(() => {
+  if (forkMode.value && forkId) {
+    const raw = localStorage.getItem(FORK_SESSION_KEY) || sessionStorage.getItem('fcp_fork')
+    if (raw) {
+      try { const s = JSON.parse(raw); if (s.id === forkId) return reactive(s) } catch {}
+    }
+  }
+  return reactive(getSession(activeId.value) || newSession())
+})
 
 const proj = computed(() => projection(session.value.items))
 
@@ -45,12 +57,29 @@ function ensure() {
   if (!getSession(activeId.value)) { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id }
   sysInput.value = session.value.system || ''
 }
-onMounted(ensure)
-
+onMounted(() => {
+  const raw = sessionStorage.getItem('fcp_fork')
+  if (raw) {
+    try {
+      const d = JSON.parse(raw)
+      const s = newSession(null, d.system || ''); s.items = d.items || []
+      forkId = s.id; activeId.value = s.id; forkMode.value = true
+      localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
+    } catch {}
+    sessionStorage.removeItem('fcp_fork')   // one-time transfer
+  } else if (!forkMode.value) {
+    ensure()
+    sysInput.value = session.value.system || ''
+  }
+})
 watch(activeId, () => { selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || '' })
 watch(() => session.value.system, v => sysInput.value = v || '')
 watch(sysInput, v => { session.value.system = v })
-watch(session, s => { if (s) saveSession(s) }, { deep: true })
+watch(session, s => {
+  if (!s) return
+  if (forkMode.value) localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
+  else saveSession(s)
+}, { deep: true })
 
 function sel(seq) { return selected.value.has(seq) }
 function toggle(seq) { selected.value.has(seq) ? selected.value.delete(seq) : selected.value.add(seq) }
@@ -79,10 +108,12 @@ async function reply(userItems) {
 }
 function fork(isSel) {
   const src = session.value
-  const copy = src.items.filter(it => !it.hidden && (!isSel || selected.value.has(it.seq))).map(it => ({ ...it }))
-  if (isSel && !copy.length) { alert('Select items first') ; return }
-  const s = newSession(src.id, src.system); s.items = copy
-  saveSession(s); setActive(s.id); activeId.value = s.id; selected.value = new Set()
+  const items = src.items.filter(
+    it => !it.hidden && (!isSel || selected.value.has(it.seq))
+  ).map(it => ({ ...it }))
+  if (isSel && !items.length) { alert('Select items first'); return }
+  sessionStorage.setItem('fcp_fork', JSON.stringify({ system: src.system, items }))
+  window.open((window.location.origin || '') + '/#fork=1', '_blank')
 }
 
 function remove() {

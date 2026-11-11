@@ -130,13 +130,15 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   messages while keeping the session and its system prompt (distinct from `New`,
   which starts a brand-new session, and `Remove`, which hides selected turns).
   Button labeled "Clear", next to "New".
+- **[Feature] Fork in a new window** — replaced in-window `fork`/`forkSel`
+  with opening a new browser window (`window.open('#fork=1')`) showing the
+  projection as an independent session. Parent window left untouched. Isolation
+  via one-time `sessionStorage('fcp_fork')` transfer, then persistence in
+  `localStorage('fcp_fork_session')` under a dedicated `forkId`; `forkMode` ref
+  gates the `session` computed + persistence watch so the two windows never
+  clobber each other. Spec in `FORK_NEW_WINDOW.md`; `App.vue` only.
 
 ### TODO / open items
-
-- **[PENDING] Fork in a new window** — replace in-`fork` with opening a new
-  browser window containing the projection as an independent session (isolated
-  via `sessionStorage` transfer + `fcp_fork_session` key). Spec in
-  `FORK_NEW_WINDOW.md`; `App.vue` only.
 
 - Verify a full send succeeds (200/202 + streaming) after the reactive fix;
   confirm the "Working memory" panel updates live and matches the
