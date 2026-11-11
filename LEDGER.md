@@ -232,6 +232,17 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   Note: the effect of these toggles on a real model response still needs the
   live llama.cpp server to confirm.
 
+- **[Feature] Clear key/model + reset request settings (DONE — offline)**
+  Added a clear affordance: a `×` button next to the API key and model inputs
+  clears the stored value (`localStorage` `apiKey`/`model`); each is guarded by
+  `window.confirm` only when the field already has content, so wiping defaults
+  is one click while wiping a real value asks first. Also added a `Reset
+  settings` button in the request-controls row that restores the optional
+  toggles (`return_progress`, `sse_ping_interval=1`, both `tools`) to their
+  documented defaults and drops the persisted `fcp_*` keys. Verified `npm run
+  build` clean and `npm test` green (3). The only remaining optional item is
+  session switching inside a forked window (and any per-endpoint model storage).
+
 - **Live send / browser test (blocked on infra):** a full send (200 + streaming)
   and the Fork-window-refresh + Modify/Send flow in a real browser need the
   running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
@@ -242,11 +253,9 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 - ~~**Optional:** surface `return_progress` / `sse_ping_interval` / `tools` as
   header toggles~~ — **DONE** (see above; each setting persists to
   localStorage).
+- ~~**Optional:** a "Clear key/model" affordance~~ — **DONE** (see above).
 - **Optional:** session switching (back/forward) inside a forked window — a
   window stays single-session-at-a-time like the parent.
-- **Optional:** session switching (back/forward) inside a forked window — a
-  window stays single-session-at-a-time like the parent.
-- **Optional:** a "Clear key/model" affordance, and per-endpoint model storage.
 
 ## Current status (continuation handoff)
 
@@ -285,7 +294,6 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   running llama.cpp server (`http://localhost:8080/v1` + key/model).
 - Optional: session switching inside a forked window (single-session-at-a-time
   like the parent).
-- Optional: a "Clear key/model" affordance, and per-endpoint model storage.
 
 ---
 
@@ -323,4 +331,5 @@ Restore-from-context, Modify (branch a user turn into a new session + inline
 edit + resend whole chat), and per-window session isolation (hash-driven
 #fork=1/#new=1, Modify works in forked windows, refresh survives). Then pick the
 top unopened TODO item in the ledger (verify fork-window refresh + Modify/Send,
-or optional payload/settings work) and continue; keep LEDGER updated."
+needs the live llama.cpp server; or the remaining optional item — session
+switching inside a forked window) and continue; keep LEDGER updated."

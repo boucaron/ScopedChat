@@ -63,6 +63,31 @@ function onKeyInput(e) {
   else localStorage.removeItem('apiKey')
 }
 
+// Clear a stored credential/value (with a confirm guard only if something is
+// already filled in, to avoid an accidental one-click wipe of the default).
+function clearKey() {
+  if (keyInput.value && !window.confirm('Clear the stored API key?')) return
+  keyInput.value = ''
+  localStorage.removeItem('apiKey')
+}
+function clearModel() {
+  if (modelInput.value && !window.confirm('Clear the stored model?')) return
+  modelInput.value = ''
+  localStorage.removeItem('model')
+}
+// Restore the optional request settings to the documented default.
+function resetRequestSettings() {
+  rpProgress.value = true
+  useTools.value = true
+  toolsTime.value = true
+  toolsInfo.value = true
+  pingInput.value = '1'
+  for (const k of ['fcp_return_progress', 'fcp_use_tools', 'fcp_tool_time',
+                   'fcp_tool_info', 'fcp_sse_ping_interval']) {
+    localStorage.removeItem(k)
+  }
+}
+
 const sessions = computed(() => listSessions())
 const session = computed(() => {
   if (forkMode.value && forkActiveId && forkStore && forkStore[forkActiveId]) {
@@ -312,8 +337,14 @@ function onFile(e) {
   <header style="padding:8px;border-bottom:1px solid #ccc;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
     <strong>Forkable Chat POC</strong>
     <input :value="endpoint" @input="endpoint = $event.target.value" placeholder="llama.cpp endpoint (http://host:8080/v1)" style="flex:1;min-width:240px" />
-    <input type="password" :value="keyInput" @input="onKeyInput($event)" placeholder="API key" style="min-width:180px" />
-    <input :value="modelInput" @input="onModelInput($event)" placeholder="model (required)" style="min-width:220px" />
+    <span style="display:flex;align-items:center;gap:4px;min-width:180px">
+      <input type="password" :value="keyInput" @input="onKeyInput($event)" placeholder="API key" style="flex:1;min-width:120px" />
+      <button :disabled="!keyInput.value" @click="clearKey" title="Clear stored API key">&times;</button>
+    </span>
+    <span style="display:flex;align-items:center;gap:4px;min-width:220px">
+      <input :value="modelInput" @input="onModelInput($event)" placeholder="model (required)" style="flex:1;min-width:160px" />
+      <button :disabled="!modelInput.value" @click="clearModel" title="Clear stored model">&times;</button>
+    </span>
     <button @click="newNow">New</button>
     <button @click="clearSession">Clear</button>
     <button @click="fork(false)">Fork</button>
@@ -330,6 +361,7 @@ function onFile(e) {
     <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="useTools" @change="useTools=$event.target.checked; persistSetting('fcp_use_tools', useTools.value)" /> tools</label>
     <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="toolsTime" @change="toolsTime=$event.target.checked; persistSetting('fcp_tool_time', toolsTime.value)" /> get_datetime</label>
     <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" :checked="toolsInfo" @change="toolsInfo=$event.target.checked; persistSetting('fcp_tool_info', toolsInfo.value)" /> get_info</label>
+    <button @click="resetRequestSettings">Reset settings</button>
     <span style="color:#888">(tweak the optional request body; defaults shown mirror the reference client)</span>
   </div>
 
