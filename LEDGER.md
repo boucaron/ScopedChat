@@ -186,6 +186,32 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   `sse_ping_interval: 1`, and `tools` = get_datetime / get_info), so the
   "Working memory" panel (the actual POST body) fully mirrors the payload in
   LEDGER.md / FORK_NEW_WINDOW.md.
+- **[Verify] Modify -> edit -> Save DOES send (component test, real mount)** —
+- **[Fix] Second Modify on the same item now resends** — bug: the second
+  Modify -> edit -> Save (done while the first reply was still loading) did
+  nothing, because `sendAll()` short-circuited on `busy.value` (the `send`
+  path had no such guard), so the edit was stored but never resent. Fixed in
+  `App.vue`/`llm.js`: `reply()` now keeps a single in-flight reply via an
+  `AbortController` — a newer edit/save aborts and supersedes the previous one
+  so the LATEST edit wins (no stacked replies, orphan empty slot removed in the
+  `finally`), and `sendAll()` no longer guards on `busy`. Added
+  `src/__tests__/modify-resend.test.js` (delayed reply honouring the AbortSignal)
+  proving the 2nd modify resends the latest edit and leaves no empty slot. This
+  was NOT reproducible in the fast jsdom case; it requires a real in-flight
+  reply. `npm test` green (3 tests), `npm run build` clean.
+- **[Verify] Modify -> edit -> Save DOES send (component test, real mount)** —
+  Fixed the toolchain properly. Root cause was NOT a tree-shaking bug: the
+  previously pinned `vitest@5.1.0` peer-requires `vite@^6.4/\^7/\^8`, which
+  conflicts with the installed `vite@5.4.21` (the missing `/module-runner`
+  symptom). Aligned to `vitest@2.1.9` (peer-compatible with vite 5); added
+  `@vue/test-utils@2.5.1` + `jsdom@31`; `vitest.config.js` uses jsdom env +
+  globals; added `npm test` script. Wrote `src/__tests__/save-sends.test.js`
+  that mounts the real `App.vue`, mocks `streamChat`, and drives
+  Send -> Modify -> edit -> Save through the DOM. **Confirmed:** the 2nd
+  `streamChat` call carries the edited turn (`content: 'edited message'`), so
+  `saveEdit()` -> `sendAll()` -> `reply()` -> `streamChat()` is real — Save
+  auto-sends the edited content. (Gotcha: `findAll('button')` returns
+  WrapperNodes whose `.textContent` is undefined; compare `.element.textContent`.)
 - **[Fix] No-op Save no longer resends** — `saveEdit()` short-circuits when the
   edited text equals the current turn, so Save without changes only closes the
   editor instead of churning the working memory via `sendAll()`.
@@ -195,13 +221,53 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 - **Live send / browser test (blocked on infra):** a full send (200 + streaming)
   and the Fork-window-refresh + Modify/Send flow in a real browser need the
   running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
-  available in this session. The Vite build passes and the logic is code-reviewed
-  (see DONE above). The "Working memory" panel now renders the exact POST body.
+  available in this session. The Vite build passes; the Modify->edit->Save
+  send path is now confirmed by a mounted component test (`npm test` green);
+  only the live-server send is unconfirmed. The "Working memory" panel now
+  renders the exact POST body.
 - **Optional:** surface `return_progress` / `sse_ping_interval` / `tools` as
   header toggles (currently hardcoded to the reference-client defaults).
 - **Optional:** session switching (back/forward) inside a forked window — a
   window stays single-session-at-a-time like the parent.
 - **Optional:** a "Clear key/model" affordance, and per-endpoint model storage.
+
+## Current status (continuation handoff)
+
+### Done (committed `b2db688`)
+- Vite production build verified (`npm run build` passes; dist/ gitignored).
+- Fork payload transfer hardened: `sessionStorage('fcp_fork')` -> one-time
+  cross-tab `localStorage('fcp_fork_pending')` (sessionStorage is per
+  top-level context and not reliably handed to a `window.open` popup, so new
+  tab forks could open empty). Patched `fork()` + child `onMounted`; updated
+  `FORK_NEW_WINDOW.md`.
+- `requestExtra()` now emits the documented reference-client extras
+  (`return_progress: true`, `sse_ping_interval: 1`, `tools` = get_datetime /
+  get_info) so the "Working memory" panel mirrors the real POST body.
+- `saveEdit()` no-op guard: Save with unchanged text just closes the editor
+  instead of resending.
+- LEDGER + FORK_NEW_WINDOW.md updated.
+
+### Open concern (RESOLVED)
+- User reported that after **Modify -> edit -> Save**, the turn is not sent to
+  the LLM "like usual". **RESOLVED via a mounted component test.** The committed
+  `App.vue` DOES trigger it: `saveEdit()` -> `sendAll()` -> `reply()` ->
+  `streamChat()` (the actual fetch POST). `src/__tests__/save-sends.test.js`
+  (mounts real App.vue, mocks `streamChat`) confirms the 2nd `streamChat`
+  call POSTs `content: 'edited message'`. Toolchain fixed by aligning
+  `vitest` to `2.1.9` (the pinned `5.1.0` required vite 6+, hence the
+  `/module-runner` error) plus `@vue/test-utils` + `jsdom`. **Save SHOULD
+  auto-send** (fresh reply for the edited turn); no code change to `saveEdit`
+  was needed. Only the remaining external checks still need the live server.
+
+### Remains
+- (was) Verify Modify->edit->Save actually sends + fix second-modify resend —
+  DONE via component tests (`npm test` green). Only the live-server send
+  (200 + streaming) and the Fork-window-refresh + Modify/Send flow in a real
+  browser still need the running llama.cpp server.
+  Fork-window-refresh + Modify/Send flow in a real browser still need the
+  running llama.cpp server (`http://localhost:8080/v1` + key/model).
+- Optional: header toggles for return_progress/sse_ping_interval/tools; the
+  remaining optional TODOs.
 
 ---
 

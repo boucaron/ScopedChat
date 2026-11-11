@@ -1,10 +1,12 @@
-export async function streamChat(endpoint, messages, onDelta, apiKey, extra = {}) {
+export async function streamChat(endpoint, messages, onDelta, apiKey, extra = {}, signal) {
   const res = await fetch(`${endpoint.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
     headers: Object.assign({ 'Content-Type': 'application/json' },
       apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
     // extra carries server-specific fields (model, reasoning flags, ...)
-    body: JSON.stringify(Object.assign({ messages, stream: true }, extra))
+    body: JSON.stringify(Object.assign({ messages, stream: true }, extra)),
+    // signal lets a newer reply abort an in-flight one (see App.vue reply)
+    signal
   })
   if (!res.ok) {
     const errText = await res.text().catch(() => '')

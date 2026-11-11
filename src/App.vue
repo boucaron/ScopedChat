@@ -172,18 +172,36 @@ async function send() {
   await reply(items)
 }
 
+// One in-flight reply at a time. A newer edit/save aborts the previous one so
+// the LATEST edit wins instead of stacking concurrent LLM replies. This is what
+// lets a second Modify -> edit -> Save actually resend when the first reply is
+// still loading (the old sendAll() guard skipped it while busy).
+let activeController = null
+
 async function reply(userItems) {
+  if (activeController) { activeController.abort() }
+  const controller = new AbortController()
+  activeController = controller
   busy.value = true; streamText.value = ''
   const items = [...userItems]
   const slot = { seq: items.length + 1, role: 'assistant', content: '', hidden: false }
   items.push(slot)
   session.value.items = items
+  let superseded = false
   try {
     console.log('PAYLOAD_TO_MODEL', payload.value)
-    await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra())
+    await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
     if (!slot.content) slot.content = '(empty response)'
-  } catch (e) { slot.content = 'error: ' + e.message }
-  finally { busy.value = false }
+  } catch (e) {
+    // aborted because a newer reply superseded us -> drop the orphan slot
+    if (controller.signal.aborted) { superseded = true }
+    else { slot.content = 'error: ' + e.message }
+  }
+  finally {
+    busy.value = false
+    activeController = null
+    if (superseded) { session.value.items = session.value.items.filter(x => x !== slot) }
+  }
 }
 function fork(isSel) {
   const src = session.value
@@ -247,9 +265,11 @@ function saveEdit(it) {
   sendAll()
 }
 // Send the entire current session to the LLM to regenerate the next response.
+// (No busy() guard here: a rapid edit/save supersedes any in-flight reply via
+// reply()'s AbortController, so the latest edit always resends.)
 function sendAll() {
   const items = session.value.items
-  if (!items.length || busy.value) return
+  if (!items.length) return
   reply([...items])
 }
 function cancelEdit() {
