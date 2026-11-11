@@ -125,6 +125,14 @@ function remove() {
   session.value.items = hideItems(session.value.items, [...selected.value])
   selected.value = new Set()
 }
+// Restore previously removed (hidden) items back into context.
+function restore() {
+  if (!selected.value.size) { alert('Select items first') ; return }
+  session.value.items = session.value.items.map(it =>
+    selected.value.has(it.seq) ? { ...it, hidden: false } : it
+  )
+  selected.value = new Set()
+}
 
 function newNow() {
   window.open((window.location.origin || '') + '/#new=1', '_blank')
@@ -154,6 +162,7 @@ function onFile(e) {
     <button @click="fork(false)">Fork</button>
     <button @click="fork(true)">Fork selection</button>
     <button @click="remove">Remove from context</button>
+    <button @click="restore">Restore from context</button>
     <button @click="exportAll">Export</button>
     <label style="cursor:pointer">Import<input type="file" accept="application/json" @change="onFile" style="display:none" /></label>
   </header>
