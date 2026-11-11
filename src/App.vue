@@ -16,8 +16,21 @@ const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
 const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
 
 const forkMode = ref(false)
-let forkId = null
-const FORK_SESSION_KEY = 'fcp_fork_session'
+// Isolated session store for a forked window. Mirrors fcp_sessions / fcp_active
+// but in a separate localStorage namespace, so a window (parent or fork) keeps
+// its OWN sessions and never touches the parent's shared store.
+// Tab type is decided by the per-tab URL hash (#fork=1 / #new=1), not by the
+// shared localStorage key, so the parent never mistakes itself for a fork.
+let forkStore = null        // { id: sessionObj }
+let forkActiveId = null     // active session id within THIS window
+const FORK_STORE_KEY = 'fcp_fork_store'
+const FORK_ACTIVE_KEY = 'fcp_fork_active'
+function loadForkStore() {
+  try { const raw = localStorage.getItem(FORK_STORE_KEY); if (raw) { forkStore = JSON.parse(raw); forkActiveId = localStorage.getItem(FORK_ACTIVE_KEY) } } catch {}
+}
+function saveForkStore() {
+  try { localStorage.setItem(FORK_STORE_KEY, JSON.stringify(forkStore)); localStorage.setItem(FORK_ACTIVE_KEY, forkActiveId) } catch {}
+}
 
 const editingSeq = ref(null)
 const editDraft = ref('')
@@ -42,11 +55,8 @@ function onKeyInput(e) {
 
 const sessions = computed(() => listSessions())
 const session = computed(() => {
-  if (forkMode.value && forkId) {
-    const raw = localStorage.getItem(FORK_SESSION_KEY) || sessionStorage.getItem('fcp_fork')
-    if (raw) {
-      try { const s = JSON.parse(raw); if (s.id === forkId) return reactive(s) } catch {}
-    }
+  if (forkMode.value && forkActiveId && forkStore && forkStore[forkActiveId]) {
+    return reactive(forkStore[forkActiveId])
   }
   return reactive(getSession(activeId.value) || newSession())
 })
@@ -65,20 +75,41 @@ function ensure() {
   sysInput.value = session.value.system || ''
 }
 onMounted(() => {
-  const raw = sessionStorage.getItem('fcp_fork')
-  if (raw) {
-    try {
-      const d = JSON.parse(raw)
-      const s = newSession(null, d.system || ''); s.items = d.items || []
-      forkId = s.id; activeId.value = s.id; forkMode.value = true
-      localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
-    } catch {}
-    sessionStorage.removeItem('fcp_fork')   // one-time transfer
-  } else if (location.hash.includes('new=1')) {
+  loadForkStore()                 // may already hold persisted fork sessions (e.g. after refresh)
+
+  if (location.hash.includes('fork=1')) {
+    // This tab is a fork window. Rehydrate from the persisted store if the
+    // one-time sessionStorage transfer was already consumed (after a refresh).
+    if (forkStore && forkActiveId && forkStore[forkActiveId]) {
+      forkMode.value = true
+      activeId.value = forkActiveId
+      return
+    }
+    let s = null
+    const transfer = sessionStorage.getItem('fcp_fork')
+    if (transfer) {
+      try {
+        const d = JSON.parse(transfer)
+        s = newSession(null, d.system || ''); s.items = d.items || []
+      } catch {}
+      sessionStorage.removeItem('fcp_fork')   // one-time transfer
+    }
+    if (!s) s = newSession(null, '')           // fallback if no transfer persisted
+    forkStore = { [s.id]: s }; forkActiveId = s.id
+    forkMode.value = true
+    saveForkStore()
+    activeId.value = s.id
+    return
+  }
+  if (location.hash.includes('new=1')) {
     const s = newSession(null, '')
-    forkId = s.id; activeId.value = s.id; forkMode.value = true
-    localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
-  } else if (!forkMode.value) {
+    forkStore = { [s.id]: s }; forkActiveId = s.id
+    forkMode.value = true
+    saveForkStore()
+    activeId.value = s.id
+    return
+  }
+  if (!forkMode.value) {
     ensure()
     sysInput.value = session.value.system || ''
   }
@@ -92,8 +123,14 @@ watch(() => session.value.system, v => sysInput.value = v || '')
 watch(sysInput, v => { session.value.system = v })
 watch(session, s => {
   if (!s) return
-  if (forkMode.value) localStorage.setItem(FORK_SESSION_KEY, JSON.stringify(s))
-  else saveSession(s)
+  if (forkMode.value) {
+    // Keep this window's own session(s) isolated from the parent's store.
+    forkStore = forkStore || {}
+    forkStore[s.id] = s
+    saveForkStore()
+  } else {
+    saveSession(s)
+  }
 }, { deep: true })
 
 function sel(seq) { return selected.value.has(seq) }
@@ -145,15 +182,24 @@ function restore() {
   selected.value = new Set()
 }
 // Branch at a user turn into a new session (fork-like), then edit that turn.
-// Only available in a normal session (not inside an isolated fork/new window).
+// Works in normal AND forked windows: in a forked window the branch is kept in
+// THIS window's isolated store and never touches the parent's shared store.
 function modify(seq) {
-  if (forkMode.value) { alert('Modify is not available in a forked session'); return }
   const items = session.value.items
   const idx = items.findIndex(it => it.seq === seq)
   if (idx < 0) return
-  const s = newSession(session.value.id, session.value.system)
+  const parent = session.value
+  const s = newSession(parent.id, parent.system)
   s.items = items.slice(0, idx + 1)          // up to and including the target turn
-  saveSession(s); setActive(s.id); activeId.value = s.id
+  if (forkMode.value) {
+    forkStore = forkStore || {}
+    forkStore[s.id] = s
+    forkActiveId = s.id
+    saveForkStore()
+  } else {
+    saveSession(s); setActive(s.id)
+  }
+  activeId.value = s.id
   const last = s.items[s.items.length - 1]
   pendingEditSeq = last.seq
   pendingEditDraft = last.content
