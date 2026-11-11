@@ -21,6 +21,10 @@ const FORK_SESSION_KEY = 'fcp_fork_session'
 
 const editingSeq = ref(null)
 const editDraft = ref('')
+// Transient signal consumed by the activeId watcher: modify() arms editing here
+// AFTER switching sessions, because that watcher resets editing state on switch.
+let pendingEditSeq = null
+let pendingEditDraft = ''
 
 function onModelInput(e) {
   const v = e.target.value
@@ -79,7 +83,11 @@ onMounted(() => {
     sysInput.value = session.value.system || ''
   }
 })
-watch(activeId, () => { selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || ''; editingSeq.value = null; editDraft.value = '' })
+watch(activeId, () => {
+  selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || ''
+  if (pendingEditSeq != null) { editingSeq.value = pendingEditSeq; editDraft.value = pendingEditDraft; pendingEditSeq = null; pendingEditDraft = '' }
+  else { editingSeq.value = null; editDraft.value = '' }
+})
 watch(() => session.value.system, v => sysInput.value = v || '')
 watch(sysInput, v => { session.value.system = v })
 watch(session, s => {
@@ -147,8 +155,8 @@ function modify(seq) {
   s.items = items.slice(0, idx + 1)          // up to and including the target turn
   saveSession(s); setActive(s.id); activeId.value = s.id
   const last = s.items[s.items.length - 1]
-  editingSeq.value = last.seq
-  editDraft.value = last.content
+  pendingEditSeq = last.seq
+  pendingEditDraft = last.content
 }
 function saveEdit(it) {
   it.content = editDraft.value
