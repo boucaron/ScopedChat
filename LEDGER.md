@@ -137,15 +137,52 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   `localStorage('fcp_fork_session')` under a dedicated `forkId`; `forkMode` ref
   gates the `session` computed + persistence watch so the two windows never
   clobber each other. Spec in `FORK_NEW_WINDOW.md`; `App.vue` only.
+- **[Feature] New button opens a new window** — `newNow()` now
+  `window.open('#new=1')` instead of switching sessions in-window. The new
+  window seeds an isolated empty session (`forkMode`), so the parent session is
+  left untouched. Removed the earlier "messages will be lost" confirmation
+  (no data loss anymore).
+- **[Feature] New / Clear require confirmation** — `newNow()` and `clearSession()`
+  now prompt `window.confirm(...)` before wiping when the current session has
+  any items.
+- **[Feature] Restore from context** — `restore()` in App.vue re-adds previously
+  removed (`hidden: true`) turns: it un-hides the selected items and clears the
+  selection. Mirrors the existing `remove()` (which hides). Paired with the
+  Remove button.
+- **[Feature] Modify (branch + edit a user turn)** — a per-user-turn **Modify**
+  button in App.vue branches at the target turn into a *new session*
+  (`newSession(parent_id, system)`) containing everything up to and including
+  that turn (prior user+assistant turns included), switches the active session
+  to it, and puts the last (target) turn into inline edit mode
+  (`editingSeq`/`editDraft`). The original session is never mutated; editing is
+  isolated via a transient `pendingEdit` signal consumed by the `activeId`
+  watcher (which resets editing state on session switch). **Save** then calls
+  `sendAll()`, which reposts the entire session through `reply()` so the edited
+  turn gets a fresh assistant reply. Only user turns are modifiable.
+- **[Fix/Feature] Per-window session isolation + Modify in forked windows** —
+  replaced the single shared `fcp_fork_session` key with a per-window store
+  (`fcp_fork_store` map + `fcp_fork_active`) isolated from the parent's
+  `fcp_sessions`. Fork identity is now decided by the **per-tab URL hash**
+  (`#fork=1` / `#new=1`) rather than the shared key, so the parent never
+  mistakes itself for a fork, `modify()` works inside forked windows (branching
+  into that window's own store), and refreshing a forked window no longer loses
+  isolation (previously it fell through to `ensure()` and showed the parent
+  session).
 
 ### TODO / open items
 
 - Verify a full send succeeds (200/202 + streaming) after the reactive fix;
   confirm the "Working memory" panel updates live and matches the
   `PAYLOAD_TO_MODEL` console line.
+- Verify a forked window survives refresh and that Modify + Send work in it
+  (browser test; Vite build passes).
+- Optional: session switching (back/forward) inside a forked window — currently
+  a window is single-session-at-a-time like the parent.
 - Optional: expose `return_progress`, `sse_ping_interval`, and `tools` as
   settings so the app can match the reference client payload fully.
 - Optional: a "Clear key/model" affordance, and per-endpoint model storage.
+- Optional: guard `sendAll()` so it does not resend when the saved text is
+  unchanged (currently resends on every Save).
 
 ---
 
@@ -172,3 +209,15 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
    `/v1/chat/completions` request and the `PAYLOAD_TO_MODEL` console log.
 5. Update this ledger to reflect any new work (append under Task log, keep
    the running history intact).
+
+---
+
+## Resume prompt (next session)
+
+"Read LEDGER.md and src/App.vue. Forkable Chat POC (Vue 3 + Vite). All committed
+on `main`. Recent work: New/Clear confirm dialogs, New opens a new window,
+Restore-from-context, Modify (branch a user turn into a new session + inline
+edit + resend whole chat), and per-window session isolation (hash-driven
+#fork=1/#new=1, Modify works in forked windows, refresh survives). Then pick the
+top unopened TODO item in the ledger (verify fork-window refresh + Modify/Send,
+or optional payload/settings work) and continue; keep LEDGER updated."
