@@ -356,6 +356,36 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 
 ---
 
+## Live-server verification (done 2025-11-12)
+
+The only previously-open item (verify Modify→edit→Save + Fork-window-refresh +
+Modify/Send against the real llama.cpp server) was done as far as an agent can:
+
+- **Server:** `llama-server` on `127.0.0.1:8080`, `--api-key JB`. Endpoint
+  `http://localhost:8080/v1`, model `Tiel-Coder-35B-A3B-UD-IQ3_XXS`. The key is
+  `JB` (from the server's `--api-key` arg; it is NOT stored in the repo — enter
+  it in the app's API key field). Auth header `Authorization: Bearer JB`.
+- **Real streaming send (curl, exact app payload):** POST to
+  `/v1/chat/completions` with `{messages,model,reasoning_format:auto,
+  reasoning_control:true,backend_sampling:false,timings_per_token:true,
+  return_progress:true,sse_ping_interval:1,stream:true}` → SSE chunks arrive,
+  real content streamed. OK.
+- **Actual app `streamChat()` path (node smoke test):** imported `src/llm.js`
+  and called `streamChat(endpoint, messages, onDelta, 'JB', requestExtra)`
+  against the live server. It received real deltas and concatenated
+  `"Verification ok."` (16 chars) — the SSE `data:`/`choices[0].delta.content`
+  parser works end-to-end. (Test scratch file removed after.)
+- **App build:** `npm run build` succeeds (13 modules, dist ~81 kB).
+- **Dev server:** `npm run dev` boots (VITE v5.4.21 → localhost:5173) and serves
+  the SPA (`/` and `/src/App.vue` both HTTP 200). Stopped after verification.
+
+**Remaining, needing a real browser:** the full Modify→edit→Save and the
+Fork-window-refresh + Modify/Send click-flows (these involve Vue reactivity /
+localStorage namespaces that curl/node can't reproduce), or the optional
+session switching (back/forward) inside a forked window.
+
+---
+
 ## Resume prompt (next session)
 
 "Read LEDGER.md and src/App.vue. Forkable Chat POC (Vue 3 + Vite). All committed
