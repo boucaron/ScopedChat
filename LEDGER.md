@@ -259,7 +259,22 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 
 ## Current status (continuation handoff)
 
-### Done (committed `b2db688`)
+### Done
+- **[Fix] Modify did not cleanly drop following context on the resend** —
+  both problems were in `reply()`'s `finally`: the aborted reply's orphan slot
+  was filtered against `session.value`, which had already switched to the branch
+  session (Modify sets `activeId` before the aborted reply settles) — a no-op that
+  leaked the stale reply back into the branch — and `activeController = null`
+  unconditionally clobbered the newer in-flight controller. Fix: `reply()`
+  captures `const target = session.value` at entry and removes the orphan slot
+  from `target.items` (its owning session), persisting that abandoned session so
+  the stale reply never reloads; the controller is now cleared only when
+  `activeController === controller`. `modify()` already slices
+  `items.slice(0, idx+1)`. Verified in-browser (Test A and Test B now both clean)
+  and by `src/__tests__/modify-inflight.test.js`. Removed TEMP DEBUG block /
+  `window.__fcp` + all `[dbg]` logs; deleted scratch `drive.cjs`, `drive.mjs`,
+  `mock-sse.mjs`, `src/__tests__/repro-empty.test.js`. `npm run build` clean,
+  `npm test` green (5).
 - Vite production build verified (`npm run build` passes; dist/ gitignored).
 - Fork payload transfer hardened: `sessionStorage('fcp_fork')` -> one-time
   cross-tab `localStorage('fcp_fork_pending')` (sessionStorage is per
@@ -286,14 +301,32 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   was needed. Only the remaining external checks still need the live server.
 
 ### Remains
-- (was) Verify Modify->edit->Save actually sends + fix second-modify resend —
-  DONE via component tests (`npm test` green). Only the live-server send
-  (200 + streaming) and the Fork-window-refresh + Modify/Send flow in a real
-  browser still need the running llama.cpp server.
+- Verify Modify->edit->Save actually sends (full 200 + streaming) and the
   Fork-window-refresh + Modify/Send flow in a real browser still need the
-  running llama.cpp server (`http://localhost:8080/v1` + key/model).
+  running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
+  available in this session. The Modify->edit->Save and in-flight-modify paths
+  are confirmed by mounted component tests (`npm test` green, 5 tests).
 - Optional: session switching inside a forked window (single-session-at-a-time
   like the parent).
+
+### In progress (RESOLVED — see DONE entry below)
+- **Root cause (confirmed via Test A vs B):** both problems are in `reply()`'s
+  `finally`. (1) Orphan filtered from the wrong session: when a newer Save
+  aborted the in-flight reply, `session.value` had already switched to the branch
+  session, so the orphan slot (from the ORIGINAL session) was filtered against the
+  branch — a no-op — and leaked back as stale context. (2) `activeController =
+  null` unconditionally clobbered the newer in-flight controller.
+- **Fix (the user's "remove all following context on Modify"):** `reply()` now
+  captures `const target = session.value` at entry and, on abort, removes the
+  orphan slot from `target.items` (its true owning session) and persists that
+  abandoned session so the stale reply never reloads from storage. The controller
+  is cleared only when `activeController === controller`, so a newer reply is
+  never clobbered. `modify()` already slices `items.slice(0, idx+1)`, so the
+  branch carries only up-to-the-edited-turn context.
+- **Cleanup DONE:** removed the TEMP DEBUG block + `window.__fcp` and every
+  `[dbg]` log from `src/App.vue`; deleted scratch files `drive.cjs`, `drive.mjs`,
+  `mock-sse.mjs`, `src/__tests__/repro-empty.test.js`. `npm run build` clean,
+  `npm test` green (5 tests).
 
 ---
 
@@ -329,7 +362,13 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 on `main`. Recent work: New/Clear confirm dialogs, New opens a new window,
 Restore-from-context, Modify (branch a user turn into a new session + inline
 edit + resend whole chat), and per-window session isolation (hash-driven
-#fork=1/#new=1, Modify works in forked windows, refresh survives). Then pick the
-top unopened TODO item in the ledger (verify fork-window refresh + Modify/Send,
-needs the live llama.cpp server; or the remaining optional item — session
-switching inside a forked window) and continue; keep LEDGER updated."
+#fork=1/#new=1, Modify works in forked windows, refresh survives). Then pick the top unopened TODO item in the ledger: verify Modify->edit->Save
+actually sends + Fork-window-refresh + Modify/Send in a real browser (needs the
+live llama.cpp server, http://localhost:8080/v1 + key/model), or the optional
+session switching inside a forked window.
+NOTE: the Modify resend bug (stale in-flight reply resurfaced in the branch
+session) is FIXED and committed: reply() now captures its owning session at entry
+and drops the aborted reply's orphan slot from it, and guards activeController so
+a newer reply is never clobbered; modify() already slices following context. The
+cleanup (removed TEMP DEBUG block + scratch files) is also committed. Only the
+live-server send verification + optional forked-window session switching remain."

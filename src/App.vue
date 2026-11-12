@@ -14,6 +14,7 @@ const selected = ref(new Set())
 const streamText = ref('')
 const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
 const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
+
 // Optional request settings surfaced as header toggles. They default to the
 // reference-client's documented-working values and are user-tweakable.
 const rpProgress = ref(localStorage.getItem('fcp_return_progress') !== 'false')
@@ -218,28 +219,45 @@ async function send() {
 let activeController = null
 
 async function reply(userItems) {
-  if (activeController) { activeController.abort() }
+  // The session this reply writes into is fixed at entry. A later Modify can
+  // switch the *active* session away before this reply settles, so capture our
+  // owning session up front: on abort we must drop the orphan slot from THIS
+  // session, not from whichever session is now active.
+  const target = session.value
+  if (activeController) activeController.abort()
   const controller = new AbortController()
   activeController = controller
   busy.value = true; streamText.value = ''
   const items = [...userItems]
   const slot = { seq: items.length + 1, role: 'assistant', content: '', hidden: false }
   items.push(slot)
-  session.value.items = items
+  target.items = items
   let superseded = false
   try {
-    console.log('PAYLOAD_TO_MODEL', payload.value)
     await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
     if (!slot.content) slot.content = '(empty response)'
   } catch (e) {
-    // aborted because a newer reply superseded us -> drop the orphan slot
-    if (controller.signal.aborted) { superseded = true }
-    else { slot.content = 'error: ' + e.message }
+    // Aborted because a newer reply superseded us -> drop the orphan slot.
+    if (controller.signal.aborted) superseded = true
+    else slot.content = 'error: ' + e.message
   }
   finally {
     busy.value = false
-    activeController = null
-    if (superseded) { session.value.items = session.value.items.filter(x => x !== slot) }
+    // Only clear the in-flight pointer if it is still ours. A newer Save can
+    // have replaced this reply (activeController now points elsewhere) by the
+    // time we settle; nulling it here would clobber the newer controller and
+    // let two replies stack. If the active session switched away from us, the
+    // newer reply owns the pointer and must keep it.
+    if (activeController === controller) activeController = null
+    // Drop our aborted reply's slot from the session it belonged to. We use
+    // `target` (captured at entry), never `session.value`, which may already
+    // be the branch session a Modify switched to.
+    if (superseded) {
+      target.items = target.items.filter(x => x !== slot)
+      // The active-session watch only persists the *current* session; persist
+      // this (now abandoned) one so the stale reply never reloads from storage.
+      if (target !== session.value) saveSession(target)
+    }
   }
 }
 function fork(isSel) {
@@ -275,7 +293,9 @@ function modify(seq) {
   if (idx < 0) return
   const parent = session.value
   const s = newSession(parent.id, parent.system)
-  s.items = items.slice(0, idx + 1)          // up to and including the target turn
+  // Drop ALL following context: the branch keeps only up to (and including)
+  // the edited turn, so the resend (Save) never carries the stale reply.
+  s.items = items.slice(0, idx + 1)
   if (forkMode.value) {
     forkStore = forkStore || {}
     forkStore[s.id] = s
