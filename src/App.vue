@@ -253,6 +253,7 @@ async function reply(userItems) {
   // reactive proxy).
   const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, __rid: rid() }
   target.items = [...visible, slot, ...hidden]
+  console.log("[DBG] ORDER", session.value.items.map(x => x.role + ":" + String(x.content||"").slice(0,5) + (x.hidden ? "(hid)" : "")))
   let superseded = false
   try {
     await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
@@ -476,7 +477,7 @@ function onFile(e) {
 
   <div style="display:flex;gap:12px;padding:12px">
     <section style="flex:1;display:flex;min-height:0">
-      <div style="overflow-y:auto;max-height:calc(100vh - 300px);padding-right:4px">
+      <div style="flex:1;min-width:0;overflow-y:auto;max-height:calc(100vh - 300px);padding-right:4px">
       <div v-for="it in session.items" :key="it.seq" style="border:1px solid #eee;border-radius:6px;padding:6px 8px;margin:4px 0;:hover{background:#fafafa}">
         <div v-if="editingSeq === it.seq">
           <textarea v-model="editDraft" rows="3" style="width:100%;font-size:13px" />
@@ -496,11 +497,7 @@ function onFile(e) {
       </div>
     </section>
 
-    <aside style="width:320px;border-left:1px solid #eee;padding-left:12px">
-      <h3>Working memory (sent to model)</h3>
-      <textarea :value="JSON.stringify(payload.value, null, 2)" readonly rows="16" style="width:100%;font-family:monospace;font-size:12px" />
-      <p v-if="streamText" style="white-space:pre-wrap">{{ streamText }}</p>
-    </aside>
+  
   </div>
 
   <footer style="position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:8px;border-top:1px solid #ccc;background:#fff">
