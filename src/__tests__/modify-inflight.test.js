@@ -75,9 +75,11 @@ describe('Modify while a reply is in-flight (stale reply must not stack)', () =>
     await findBtn(w, 'Save').trigger('click')
     await delay(120)
 
-    // The resend settled into exactly one assistant reply (the empty one is
-    // filled with the placeholder, never left empty).
+    // The resend settled into exactly one visible assistant reply (the empty one
+    // is filled with the placeholder, never left empty). The turn it superseded
+    // is hidden (restorable), so it still sits after the fresh reply in the raw
+    // item order.
     expect(emptyAssistants(w)).toBe(0)
-    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"(empty response)"'])
+    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"(empty response)"', 'assistant:"I answer #1"'])
   })
 })

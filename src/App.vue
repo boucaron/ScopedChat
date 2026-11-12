@@ -27,6 +27,9 @@ const toolsInfo = ref(localStorage.getItem('fcp_tool_info') !== 'false')
 function persistSetting(k, v) { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) }
 
 const forkMode = ref(false)
+// Bumped by switchForkSession(); lets the session computed depend on the active
+// fork session even though forkActiveId is a plain (non-reactive) let.
+const forkSig = ref(0)
 // Isolated session store for a forked window. Mirrors fcp_sessions / fcp_active
 // but in a separate localStorage namespace, so a window (parent or fork) keeps
 // its OWN sessions and never touches the parent's shared store.
@@ -49,6 +52,13 @@ const editDraft = ref('')
 // AFTER switching sessions, because that watcher resets editing state on switch.
 let pendingEditSeq = null
 let pendingEditDraft = ''
+// Seqs that Modify pulled out of the active context. They are HIDDEN (restorable),
+// not deleted: kept here so cancelEdit() can un-hide exactly what the in-progress
+// Modify removed, and so they can be restored later via the Restore button.
+let editHiddenSeqs = null
+// Unique id per reply slot (for identity-safe drop after reactive wrapping).
+let ridN = 0
+function rid() { return 'rid' + (++ridN) }
 
 function onModelInput(e) {
   const v = e.target.value
@@ -91,6 +101,10 @@ function resetRequestSettings() {
 
 const sessions = computed(() => listSessions())
 const session = computed(() => {
+  // Read `forkSig` so switching the active fork session (forkActiveId, a plain
+  // let that reactivity can't see) forces this computed to re-run. See
+  // switchForkSession().
+  forkSig.value
   if (forkMode.value && forkActiveId && forkStore && forkStore[forkActiveId]) {
     return reactive(forkStore[forkActiveId])
   }
@@ -228,10 +242,17 @@ async function reply(userItems) {
   const controller = new AbortController()
   activeController = controller
   busy.value = true; streamText.value = ''
-  const items = [...userItems]
-  const slot = { seq: items.length + 1, role: 'assistant', content: '', hidden: false }
-  items.push(slot)
-  target.items = items
+  // Build from the VISIBLE turns plus a fresh reply slot; the hidden following
+  // turns are re-appended AFTER the fresh slot so they stay restorable and never
+  // enter the resend. Hidden items are re-derived AFTER abort(), so a superseded
+  // reply's own slot (already dropped by its finally) is not resurrected here.
+  const visible = session.value.items.filter(it => !it.hidden)
+  const hidden = session.value.items.filter(it => it.hidden)
+  // `__rid` marks this reply's slot so reply()'s finally can drop it by identity
+  // even after it is reactively wrapped inside session.value.items (raw ref !=
+  // reactive proxy).
+  const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, __rid: rid() }
+  target.items = [...visible, slot, ...hidden]
   let superseded = false
   try {
     await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
@@ -253,7 +274,7 @@ async function reply(userItems) {
     // `target` (captured at entry), never `session.value`, which may already
     // be the branch session a Modify switched to.
     if (superseded) {
-      target.items = target.items.filter(x => x !== slot)
+      target.items = target.items.filter(x => x.__rid !== slot.__rid)
       // The active-session watch only persists the *current* session; persist
       // this (now abandoned) one so the stale reply never reloads from storage.
       if (target !== session.value) saveSession(target)
@@ -266,9 +287,20 @@ function fork(isSel) {
     it => !it.hidden && (!isSel || selected.value.has(it.seq))
   ).map(it => ({ ...it }))
   if (isSel && !items.length) { alert('Select items first'); return }
-  // Cross-tab, one-time payload — same key onMounted reads on the child side.
-  localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
-  window.open((window.location.origin || '') + '/#fork=1', '_blank')
+  if (forkMode.value) {
+    // Stays in this window: clone into a new isolated fork session and switch to
+    // it, so the fork window has a divergent session to step back/forward between.
+    const s = newSession(src.id, src.system)
+    s.items = items
+    forkStore = forkStore || {}
+    forkStore[s.id] = s
+    saveForkStore()
+    switchForkSession(s.id)
+  } else {
+    // Cross-tab, one-time payload — same key onMounted reads on the child side.
+    localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
+    window.open((window.location.origin || '') + '/#fork=1', '_blank')
+  }
 }
 
 function remove() {
@@ -284,30 +316,34 @@ function restore() {
   )
   selected.value = new Set()
 }
-// Branch at a user turn into a new session (fork-like), then edit that turn.
-// Works in normal AND forked windows: in a forked window the branch is kept in
-// THIS window's isolated store and never touches the parent's shared store.
+// Edit a user turn IN PLACE and drop everything after it from the context.
+// Unlike the previous fork-away design, this does NOT create a new session: the
+// edited turn stays where it is and the following user/assistant items are
+// hidden (excluded from the resend / the model context) but kept for Restore,
+// so no divergent history is lost. The Save then resends, giving the edited
+// turn a fresh reply built only on the preceding conversation.
 function modify(seq) {
   const items = session.value.items
   const idx = items.findIndex(it => it.seq === seq)
   if (idx < 0) return
-  const parent = session.value
-  const s = newSession(parent.id, parent.system)
-  // Drop ALL following context: the branch keeps only up to (and including)
-  // the edited turn, so the resend (Save) never carries the stale reply.
-  s.items = items.slice(0, idx + 1)
-  if (forkMode.value) {
-    forkStore = forkStore || {}
-    forkStore[s.id] = s
-    forkActiveId = s.id
-    saveForkStore()
-  } else {
-    saveSession(s); setActive(s.id)
-  }
-  activeId.value = s.id
-  const last = s.items[s.items.length - 1]
-  pendingEditSeq = last.seq
-  pendingEditDraft = last.content
+  // Edit IN PLACE: editing a turn rewrites its future, so pull every turn AFTER
+  // the edited one out of the active context. They are HIDDEN, not deleted, so
+  // they stay restorable (and are auto-restored on Cancel) and never leak into
+  // the resend (reply() only uses the visible turns).
+  const following = items.slice(idx + 1)
+  editHiddenSeqs = following.map(it => it.seq)
+  // Hide IN PLACE (mutate the same reactive objects) instead of spreading into
+  // new ones: reply() must be able to find and drop a superseded reply's OWN
+  // slot by identity, and any in-flight reply keeps streaming into the right
+  // (now-hidden) slot. They stay restorable.
+  for (const it of following) it.hidden = true
+  session.value.items = [...items]
+  // Arm inline editing on the edited turn. Done in place (no activeId switch),
+  // so set editing state directly and clear any stale pending signal.
+  pendingEditSeq = null
+  pendingEditDraft = ''
+  editingSeq.value = items[idx].seq
+  editDraft.value = items[idx].content
 }
 function saveEdit(it) {
   // No-op edit: just close the editor without churning the working memory.
@@ -332,12 +368,63 @@ function sendAll() {
   reply([...items])
 }
 function cancelEdit() {
+  // Undo the context removal done by Modify: bring back the hidden turns.
+  if (editHiddenSeqs) {
+    session.value.items = session.value.items.map(it =>
+      editHiddenSeqs.includes(it.seq) ? { ...it, hidden: false } : it)
+    editHiddenSeqs = null
+  }
   editingSeq.value = null
   editDraft.value = ''
 }
 
+// Fork-session switching (back/forward). The fork window holds multiple sessions
+// in its own isolated store (forkStore) and is single-session-at-a-time like the
+// parent, but you can step back/forward between the forks it contains.
+function forkSessionList() {
+  if (!forkStore) return []
+  return Object.values(forkStore)
+}
+function forkIndex() {
+  return forkSessionList().findIndex(s => s.id === forkActiveId)
+}
+function switchForkSession(id) {
+  forkActiveId = id
+  forkSig.value++    // tell the session computed the active fork session changed
+  selected.value = new Set()
+  streamText.value = ''
+  editingSeq.value = null
+  editDraft.value = ''
+  editHiddenSeqs = null
+}
+function prevForkSession() {
+  const list = forkSessionList()
+  if (list.length < 2) return
+  const i = forkIndex()
+  if (i < 0) return
+  switchForkSession(list[(i - 1 + list.length) % list.length].id)
+}
+function nextForkSession() {
+  const list = forkSessionList()
+  if (list.length < 2) return
+  const i = forkIndex()
+  if (i < 0) return
+  switchForkSession(list[(i + 1) % list.length].id)
+}
+
 function newNow() {
-  window.open((window.location.origin || '') + '/#new=1', '_blank')
+  // In fork mode a new session is added to THIS window's isolated store and you
+  // switch to it — staying in-window is what gives the fork its back/forward
+  // stack. Otherwise "New" still opens a brand-new window, like the parent.
+  if (forkMode.value) {
+    const s = newSession(null, '')
+    forkStore = forkStore || {}
+    forkStore[s.id] = s
+    saveForkStore()
+    switchForkSession(s.id)
+  } else {
+    window.open((window.location.origin || '') + '/#new=1', '_blank')
+  }
 }
 
 function clearSession() {
@@ -365,6 +452,8 @@ function onFile(e) {
       <input :value="modelInput" @input="onModelInput($event)" placeholder="model (required)" style="flex:1;min-width:160px" />
       <button :disabled="!modelInput.value" @click="clearModel" title="Clear stored model">&times;</button>
     </span>
+    <button v-if="forkMode" @click="prevForkSession" title="Previous session (back)" aria-label="Previous session">&#8249;</button>
+    <button v-if="forkMode" @click="nextForkSession" title="Next session (forward)" aria-label="Next session">&#8250;</button>
     <button @click="newNow">New</button>
     <button @click="clearSession">Clear</button>
     <button @click="fork(false)">Fork</button>
@@ -386,7 +475,8 @@ function onFile(e) {
   </div>
 
   <div style="display:flex;gap:12px;padding:12px">
-    <section style="flex:1">
+    <section style="flex:1;display:flex;min-height:0">
+      <div style="overflow-y:auto;max-height:calc(100vh - 300px);padding-right:4px">
       <div v-for="it in session.items" :key="it.seq" style="border:1px solid #eee;border-radius:6px;padding:6px 8px;margin:4px 0;:hover{background:#fafafa}">
         <div v-if="editingSeq === it.seq">
           <textarea v-model="editDraft" rows="3" style="width:100%;font-size:13px" />
@@ -403,6 +493,7 @@ function onFile(e) {
         </label>
       </div>
       <div v-if="!session.items.length" style="color:#888;padding:8px">No messages yet.</div>
+      </div>
     </section>
 
     <aside style="width:320px;border-left:1px solid #eee;padding-left:12px">
@@ -414,7 +505,7 @@ function onFile(e) {
 
   <footer style="position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:8px;border-top:1px solid #ccc;background:#fff">
     <textarea v-model="msgInput" :rows="3" :disabled="busy" style="flex:1;font-size:14px" placeholder="Message… (Ctrl/Cmd+Enter to send)" />
-    <button @click="send" :disabled="busy || !msgInput.trim()">{{ busy ? '…' : 'Send' }}</button>
+    <button @click="send" :disabled="busy || !msgInput.trim()" aria-label="Send">{{ busy ? '…' : 'Send' }}</button>
   </footer>
 </template>
 

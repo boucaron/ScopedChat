@@ -254,8 +254,20 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   header toggles~~ — **DONE** (see above; each setting persists to
   localStorage).
 - ~~**Optional:** a "Clear key/model" affordance~~ — **DONE** (see above).
-- **Optional:** session switching (back/forward) inside a forked window — a
-  window stays single-session-at-a-time like the parent.
+- **[Feature] Session switching (back/forward) inside a forked window (DONE — offline)**
+  The forked window now stays single-session-at-a-time like the parent **and**
+  can step back/forward between the sessions it contains. Added `prevForkSession()`
+  / `nextForkSession()` (cyclic, over `forkStore`), a reactive `forkSig` ref that
+  the `session` computed reads so switching `forkActiveId` (a plain, non-reactive
+  `let`) forces the computed to re-run, and `‹`/`›` header buttons shown only in
+  fork mode. In fork mode `New` and `Fork`/`Fork selection` now add a session to
+  THIS window's isolated store and switch to it (instead of opening a new window),
+  which is what populates the back/forward stack; outside fork mode they still
+  open brand-new windows. `switchForkSession()` resets selected/editing state. No
+  `forkActiveId` refactor was needed — it stays a plain `let`, gated by `forkSig`.
+  Added `src/__tests__/fork-session-switch.test.js` (2 tests: back/forward between
+  a New-created session and a Fork-in-window divergence). `npm test` green (6),
+  `npm run build` clean.
 
 ## Current status (continuation handoff)
 
@@ -306,8 +318,8 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
   available in this session. The Modify->edit->Save and in-flight-modify paths
   are confirmed by mounted component tests (`npm test` green, 5 tests).
-- Optional: session switching inside a forked window (single-session-at-a-time
-  like the parent).
+- ~~Optional: session switching inside a forked window (single-session-at-a-time
+  like the parent)~~ — **DONE** (see Feature entry above under Task log).
 
 ### In progress (RESOLVED — see DONE entry below)
 - **Root cause (confirmed via Test A vs B):** both problems are in `reply()`'s
@@ -383,6 +395,42 @@ Modify/Send against the real llama.cpp server) was done as far as an agent can:
 Fork-window-refresh + Modify/Send click-flows (these involve Vue reactivity /
 localStorage namespaces that curl/node can't reproduce), or the optional
 session switching (back/forward) inside a forked window.
+
+---
+
+## Progress: Modify -> edit in place + restorable context removal (done, committed on main later)
+
+New requirement (after live-server verification): **Modify must NOT create a new
+session. It must edit the turn IN PLACE and remove all successive user/assistant
+items after it from the context. "Removed from context" = HIDDEN (restorable),
+never deleted.**
+
+Done in `src/App.vue` (+ test):
+- `modify(seq)`: edits the turn in place; HIDES (same reactive objects) every
+  item after it via `for (const it of following) it.hidden = true`; remembers the
+  hidden seqs in `editHiddenSeqs`; arms editing directly (no session switch).
+- `reply()`: builds the reply from the VISIBLE turns + a fresh reply slot, then
+  re-appends the hidden following turns AFTER the fresh slot so they stay
+  restorable and never enter the resend (`payload` excludes hidden via
+  `projection`). Hidden items are re-derived AFTER `abort()`, so a superseded
+  reply's own slot is not resurrected.
+- **Reactivity gotcha (fixed):** once a slot is stored in `session.value.items`
+  Vue wraps it in a proxy, so the raw `slot` ref never matches (`x !== slot`
+  always true) and the superseded-drop was a no-op. Fixed by tagging each slot
+  with `__rid = rid()` and dropping by `x.__rid !== slot.__rid`.
+- `cancelEdit()`: un-hides exactly the items `modify()` pulled out (`editHiddenSeqs`),
+  so Cancel restores the context.
+- `saveEdit()`: unchanged — resends the edited turn (fresh reply lands right
+  after it).
+- Updated `src/__tests__/modify-inflight.test.js` (single + in-flight cases) and
+  `modify-resend.test.js` to the new semantics; `npm test` green (5), `npm run
+  build` clean.
+
+**DONE (optional):** session switching (back/forward) inside a forked window —
+see the [Feature] entry above. `‹`/`›` header buttons switch between sessions in
+the fork window's isolated `forkStore`; `New`/`Fork` add sessions in-window when
+`forkMode`. Covered by `src/__tests__/fork-session-switch.test.js`. `npm test`
+green (6), `npm run build` clean.
 
 ---
 
