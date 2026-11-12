@@ -254,15 +254,21 @@ async function reply(userItems) {
   const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
   target.items = [...visible, slot, ...hidden]
   console.log("[DBG] ORDER", session.value.items.map(x => x.role + ":" + String(x.content||"").slice(0,5) + (x.hidden ? "(hid)" : "")))
+  // The slot above was wrapped in a reactive proxy inside target.items. Mutating
+  // the raw `slot` (as the state/commentary elsewhere do) would NOT trigger Vue,
+  // so streamed chunks would never re-render. Grab the proxy and mutate THAT, so
+  // each streamed chunk writes the assistant reply live into the list (progressive
+  // display) instead of it appearing all at once at stream end.
+  const live = target.items[visible.length]
   let superseded = false
   try {
-    slot.state = 'receiving'
-    await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
-    if (!slot.content) slot.content = '(empty response)'
+    live.state = 'receiving'
+    await streamChat(endpoint.value, payload.value.messages, d => { live.content += d; streamText.value = live.content }, keyInput.value, requestExtra(), controller.signal)
+    if (!live.content) live.content = '(empty response)'
   } catch (e) {
     // Aborted because a newer reply superseded us -> drop the orphan slot.
     if (controller.signal.aborted) superseded = true
-    else { slot.content = 'error: ' + e.message; slot.state = 'error' }
+    else { live.content = 'error: ' + e.message; live.state = 'error' }
   }
   finally {
     busy.value = false
@@ -275,7 +281,7 @@ async function reply(userItems) {
     // Drop our aborted reply's slot from the session it belonged to. We use
     // `target` (captured at entry), never `session.value`, which may already
     // be the branch session a Modify switched to.
-    if (!superseded) slot.state = 'complete'
+    if (!superseded) live.state = 'complete'
     if (superseded) {
       target.items = target.items.filter(x => x.__rid !== slot.__rid)
       // The active-session watch only persists the *current* session; persist
