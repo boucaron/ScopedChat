@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, reactive } from 'vue'
-import { appendItem, hideItems, newSession, projection } from './session.js'
+import { appendItem, hideItems, nextSeq, newSession, projection } from './session.js'
 import { buildMessages } from './memory.js'
 import { streamChat } from './llm.js'
 import { loadActive, setActive, getSession, saveSession, listSessions, exportAll, importAll } from './store.js'
@@ -242,24 +242,25 @@ async function reply(userItems) {
   const controller = new AbortController()
   activeController = controller
   busy.value = true; streamText.value = ''
-  // Build from the VISIBLE turns plus a fresh reply slot; the hidden following
-  // turns are re-appended AFTER the fresh slot so they stay restorable and never
-  // enter the resend. Hidden items are re-derived AFTER abort(), so a superseded
-  // reply's own slot (already dropped by its finally) is not resurrected here.
-  const visible = session.value.items.filter(it => !it.hidden)
-  const hidden = session.value.items.filter(it => it.hidden)
+  // Preserve the order the caller already laid out. saveEdit puts the edited
+  // turn at the END of the items (after the now-hidden tail it replaced), so we
+  // only append a fresh reply slot here: that keeps the edited entry the last
+  // visible/normal item and leaves the hidden tail before it. The resend payload
+  // (buildMessages/projection) already excludes hidden items, so the tail never
+  // enters the request but stays restorable. Hidden items are not re-derived
+  // here (that used to wrongly drag them back below the reply).
   // `__rid` marks this reply's slot so reply()'s finally can drop it by identity
   // even after it is reactively wrapped inside session.value.items (raw ref !=
   // reactive proxy).
-  const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
-  target.items = [...visible, slot, ...hidden]
+  const slot = { seq: nextSeq(target.items), role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
+  target.items = [...target.items, slot]
   console.log("[DBG] ORDER", session.value.items.map(x => x.role + ":" + String(x.content||"").slice(0,5) + (x.hidden ? "(hid)" : "")))
   // The slot above was wrapped in a reactive proxy inside target.items. Mutating
   // the raw `slot` (as the state/commentary elsewhere do) would NOT trigger Vue,
   // so streamed chunks would never re-render. Grab the proxy and mutate THAT, so
   // each streamed chunk writes the assistant reply live into the list (progressive
   // display) instead of it appearing all at once at stream end.
-  const live = target.items[visible.length]
+  const live = target.items[target.items.length - 1]
   let superseded = false
   try {
     live.state = 'receiving'
