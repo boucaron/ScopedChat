@@ -251,17 +251,18 @@ async function reply(userItems) {
   // `__rid` marks this reply's slot so reply()'s finally can drop it by identity
   // even after it is reactively wrapped inside session.value.items (raw ref !=
   // reactive proxy).
-  const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, __rid: rid() }
+  const slot = { seq: visible.length + 1, role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
   target.items = [...visible, slot, ...hidden]
   console.log("[DBG] ORDER", session.value.items.map(x => x.role + ":" + String(x.content||"").slice(0,5) + (x.hidden ? "(hid)" : "")))
   let superseded = false
   try {
+    slot.state = 'receiving'
     await streamChat(endpoint.value, payload.value.messages, d => { slot.content += d; streamText.value = slot.content }, keyInput.value, requestExtra(), controller.signal)
     if (!slot.content) slot.content = '(empty response)'
   } catch (e) {
     // Aborted because a newer reply superseded us -> drop the orphan slot.
     if (controller.signal.aborted) superseded = true
-    else slot.content = 'error: ' + e.message
+    else { slot.content = 'error: ' + e.message; slot.state = 'error' }
   }
   finally {
     busy.value = false
@@ -274,6 +275,7 @@ async function reply(userItems) {
     // Drop our aborted reply's slot from the session it belonged to. We use
     // `target` (captured at entry), never `session.value`, which may already
     // be the branch session a Modify switched to.
+    if (!superseded) slot.state = 'complete'
     if (superseded) {
       target.items = target.items.filter(x => x.__rid !== slot.__rid)
       // The active-session watch only persists the *current* session; persist
@@ -488,7 +490,7 @@ function onFile(e) {
         </div>
         <label v-else style="display:flex;align-items:center;gap:8px">
           <input type="checkbox" :checked="sel(it.seq)" @change="toggle(it.seq)" />
-          <strong>{{ it.role }}</strong>
+          <strong>{{ it.role === 'assistant' && it.state && it.state !== 'complete' ? it.role + ' (' + it.state + ')' : it.role }}</strong>
           <span :style="{ opacity: it.hidden ? 0.4 : 1 }">{{ it.content }}</span>
           <button v-if="it.role === 'user'" @click="modify(it.seq)">Modify</button>
         </label>
