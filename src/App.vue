@@ -335,18 +335,11 @@ function modify(seq) {
   const items = session.value.items
   const idx = items.findIndex(it => it.seq === seq)
   if (idx < 0) return
-  // Edit IN PLACE: editing a turn rewrites its future, so pull every turn AFTER
-  // the edited one out of the active context. They are HIDDEN, not deleted, so
-  // they stay restorable (and are auto-restored on Cancel) and never leak into
-  // the resend (reply() only uses the visible turns).
-  const following = items.slice(idx + 1)
-  editHiddenSeqs = following.map(it => it.seq)
-  // Hide IN PLACE (mutate the same reactive objects) instead of spreading into
-  // new ones: reply() must be able to find and drop a superseded reply's OWN
-  // slot by identity, and any in-flight reply keeps streaming into the right
-  // (now-hidden) slot. They stay restorable.
-  for (const it of following) it.hidden = true
-  session.value.items = [...items]
+  // Inline editing only. We defer the remove-from-context + append-at-end to
+  // Save (saveEdit): on Save the edited turn and everything after it are HIDDEN,
+  // then a fresh copy of the edited turn is appended at the end and the chat is
+  // resent, so a fresh assistant reply streams after it. The hidden turns stay
+  // restorable (tracked for Cancel) and never leak into the resend.
   // Arm inline editing on the edited turn. Done in place (no activeId switch),
   // so set editing state directly and clear any stale pending signal.
   pendingEditSeq = null
@@ -361,11 +354,21 @@ function saveEdit(it) {
     editDraft.value = ''
     return
   }
-  it.content = editDraft.value
+  // Remove-from-context: hide the edited turn and everything after it, so the
+  // resend rebuilds only on the prior conversation. Track the hidden seqs so
+  // Cancel can restore them.
+  const seq = it.seq
+  editHiddenSeqs = session.value.items
+    .slice(session.value.items.findIndex(e => e.seq === seq))
+    .map(e => e.seq)
+  for (const e of session.value.items) if (e.seq >= seq) e.hidden = true
+  // Append the edited turn at the END of the window as a fresh user entry, then
+  // resend so a fresh assistant reply streams right after it.
+  session.value.items = appendItem(session.value.items, 'user', editDraft.value)
   editingSeq.value = null
   editDraft.value = ''
-  // Edit committed: resend the whole chat so the edited turn gets a fresh,
-  // consistent assistant reply (replacing any reply that predated the edit).
+  // Edit committed: resend the chat so the edited turn (now at the end) gets a
+  // fresh, consistent assistant reply.
   sendAll()
 }
 // Send the entire current session to the LLM to regenerate the next response.

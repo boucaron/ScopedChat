@@ -50,8 +50,10 @@ describe('Modify while a reply is in-flight (stale reply must not stack)', () =>
 
     // Exactly two streamChat calls: the aborted first + the completing second.
     expect(streamChat.mock.calls.length).toBe(2)
-    // Active (branch) session: only the edited user turn + ONE fresh reply.
-    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"ANS"'])
+    // Active session: the fresh user turn + its fresh reply, and the hidden
+    // original edited user turn (removed from context) kept for Restore. The
+    // original reply was dropped as the aborted reply's orphan slot.
+    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"ANS"', 'user:"hello"'])
     // No orphan empty assistant slot left behind in the branch.
     expect(emptyAssistants(w)).toBe(0)
     // The active id is the newly-created branch session.
@@ -76,10 +78,10 @@ describe('Modify while a reply is in-flight (stale reply must not stack)', () =>
     await delay(120)
 
     // The resend settled into exactly one visible assistant reply (the empty one
-    // is filled with the placeholder, never left empty). The turn it superseded
-    // is hidden (restorable), so it still sits after the fresh reply in the raw
-    // item order.
+    // is filled with the placeholder, never left empty). The edited turn was
+    // removed from context (hidden, restorable), so the original user turn still
+    // sits after the fresh reply in the raw item order.
     expect(emptyAssistants(w)).toBe(0)
-    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"(empty response)"', 'assistant:"I answer #1"'])
+    expect(dump(w)).toEqual(['user:"hello v2"', 'assistant:"(empty response)"', 'user:"hello"', 'assistant:"I answer #1"'])
   })
 })
