@@ -504,28 +504,138 @@ green (6), `npm run build` clean.
 
 ---
 
+## Refactoring plan (decided; NOT yet done — next session)
+
+**Date:** 2026-11-13. Recorded during a source-organization review.
+
+**Assessment of current org:** pure modules are fine (`session.js` 15, `memory.js`
+10, `llm.js` 34, `store.js` 15 — all thin/pure), but `src/App.vue` (528 lines)
+is a monolith owning ~15 responsibilities: session/fork state, editing/modify/
+branch semantics, request settings toggles, header/key/model inputs, `reply()`
++ AbortController send, persistence, import, New/Clear, remove/restore, plus the
+template. State is trapped in one component, so logic is hard to unit-test in
+isolation and UI/logic edits fight. Pure modules already good.
+
+**Alternatives considered (decision = A):**
+
+| Alt | Strategy | Effort | Risk | Payoff | Choose when |
+|---|---|---|---|---|---|
+| **A** | Extract composables `src/composables/*` (`useSession`, `useEditing`, `useFork`, `useRequestSettings`, `useSend`) | S | Low | Testable logic, thin component | **CHOSEN — do next session** |
+| B | Feature-module folders (`src/<feature>/index.js` barrels) | S | Low | Better file navigation | keep for later |
+| C | Decompose template into child SFCs (`Header`, `ControlsRow`, `ChatList`, `Composer`, `ForkNav`) | M | Med | Manageable template | do after A |
+| D | Pinia/store + services layer | L | Med | Clean seams, devtools | skip unless long-term |
+| E | Full Pinia + Vue Router + composables | L | High | Production multi-window | skip |
+
+**Decision:** Next session = **A only** (composables). Then optionally **C**. No
+D/E unless it becomes a real long-term app. Behavior must NOT change — only
+reorganize.
+
+### DONE — A (composables) + C (template SFCs). Both done. See below.
+
+### What is done
+- Pure modules: `session.js`, `memory.js`, `llm.js`, `store.js`.
+- Fork carries whole session (`f80a375`), New-in-fork confirmation (`d1023bb`),
+  refork-opens-new-window (`72d714d`). All committed; tests green (7 files/12).
+
+### DONE — **A — extract composables** (committed, 2026-11-13)
+`src/App.vue` (528 lines) monolith split into 5 composables under
+`src/composables/*` **with no behavior change** — same logic, reorganized:
+
+- **`useSession.js`** — session + fork-window state. Refs (`endpoint`, `sysInput`,
+  `msgInput`, `busy`, `activeId`, `selected`, `streamText`, `keyInput`,
+  `modelInput`, `forkMode`, `forkSig`), `let forkStore`/`forkActiveId` +
+  `loadForkStore`/`saveForkStore`/`createForkSession`, header input handlers
+  (`onModelInput`/`onKeyInput`/`clearKey`/`clearModel`), the `sessions`/
+  `session`/`proj` computed (reads `forkSig` so `setForkActive` re-runs it), the
+  `onMounted` fork-window detection (`#fork=1`/`#new=1`), the `activeId`/`system`/
+  `sysInput`/`session` watchers, `ensure()`, `sel`/`toggle`, and the encapsulated
+  fork helpers `setForkActive`/`resetEphemeral`/`forkSessionList`/`forkIndex`
+  used by useFork.
+- **`useRequestSettings.js`** — `rpProgress`/`pingInput`/`useTools`/`toolsTime`/
+  `toolsInfo` toggles + `persistSetting`/`resetRequestSettings`/`requestExtra`
+  (takes `modelInput` from useSession).
+- **`useSend.js`** — `send`/`reply`/`sendAll` + the single in-flight
+  `AbortController` supersede + `rid()` slot tagging. Takes `session`/`payload`/
+  `requestExtra`/`endpoint`/`keyInput`/`busy`/`msgInput`/`streamText` from
+  useSession/useRequestSettings.
+- **`useEditing.js`** — `editingSeq`/`editDraft` + `pendingEditSeq`/`pendingEditDraft`/
+  `editHiddenSeqs` and `modify`/`saveEdit`/`cancelEdit`/`resetEditing`. Owns an
+  `activeId` watcher that consumes the pending-edit signal (the session-side
+  reset was split off into useSession's same watcher).
+- **`useFork.js`** — `fork`/`remove`/`restore`/`switchForkSession`/`prevForkSession`
+  /`nextForkSession`/`newNow`/`clearSession`. Composes useSession's
+  `setForkActive`/`createForkSession`/`forkSessionList`/`forkIndex`/
+  `resetEphemeral` and useEditing's `resetEditing`.
+
+**Wiring in App.vue** (now thin, ~40 lines of `<script setup>`): compose the five
+in dependency order (`st`→`rt`→`payload` computed→`sd`→`ed`→`fk`), then
+destructure the flat public surface so the **template is byte-identical** to the
+original. Only retained local: the `payload` computed (`buildMessages`+
+`requestExtra`) and the store-layer `onFile` import helper (shared store, not a
+feature concern).
+
+**Key wiring subtleties (all preserved exactly):**
+- `reply`/`send` read `session` (a *computed*) via `.value` — passed as the
+  computed, same as before.
+- `busy`/`msgInput`/`streamText` live in useSession and are passed into useSend;
+  they are the same refs, so the template and the composable mutate one object.
+- `resetEditing()` (new tiny export) vs `cancelEdit()`: a fork switch needs the
+  former (clear editor markers, restore nothing); Cancel needs the latter
+  (restore the hidden tail). The original `switchForkSession` set editing markers
+  inline — now `switchForkSession` = `setForkActive`+`resetEphemeral`+
+  `resetEditing`.
+- The activeId watcher was split: useSession resets ephemeral session/UI state
+  (`selected`/`streamText`/`sysInput`); useEditing resets editing markers. Same
+  single watch, two watchers firing in the same tick — equivalent.
+
+**Tests:** kept the 7 mounted `App.vue` suites green AND added fast, isolated
+unit tests per composable → **12 files / 44 tests, all green**; `npm run build`
+clean (18 modules). New suites: `useRequestSettings`, `useSession` (mount),
+`useSend`, `useEditing`, `useFork`.
+
+### DONE — **C — decompose the template into child SFCs** (2026-11-13)
+Now that logic lives in composables (`App.vue` ~40 lines of `<script setup>
+`wiring), the template was split into five presentational SFCs **with no
+behavior change and byte-identical rendering**:
+
+- **`src/components/Header.vue`** — top `<header>`: endpoint + API-key + model
+  inputs (with clear `×` buttons), the `‹`/`›` ForkNav, and the session buttons
+  (New / Clear / Fork / Fork selection / Remove from context / Restore /
+  Export / Import / Reset settings).
+- **`src/components/ControlsRow.vue`** — the request-settings toggles row
+  (`return_progress` / `sse_ping_interval` / `tools` / `get_datetime` /
+  `get_info` / Reset settings), driven by useRequestSettings refs.
+- **`src/components/ChatList.vue`** — the message list: per-item edit mode
+  (`:value` + `@input` → emits `update:editDraft`, NOT `v-model`) and the
+  readonly label form (checkbox + role + content + Modify).
+- **`src/components/Composer.vue`** — the footer `<textarea>` + Send button.
+  Uses `:value="msgInput" @input` (emits `update:msgInput`) to match the original
+  inline binding without `value=""` behavior differences.
+- **`src/components/ForkNav.vue`** — the two chevron buttons (`‹`/`›`) shown only
+  in fork mode.
+
+App.vue now imports these five and wires each SFC to the composable refs/props
+plus `@update:*` syncs. The script block (composition root + the
+spread `{...st,...rt,...sd,...ed,...fk}` destructuring) is unchanged from the
+composables step, so composable refs stay wired exactly as before. No other
+files changed.
+
+- `npm test` green (**44 tests**), `npm run build` clean (dist ~86 kB).
+- No tests were added/removed; the behavior is identical to the composable step.
+
+### What remains (next session)
+1. **(DONE) A — extract composables.**
+2. **(DONE) C — decompose the template into child SFCs.**
+3. Optionally D/E (Pinia/Router) only if this becomes a real long-term app.
+4. Keep `npm test` green and `npm run build` clean.
+
 ## Resume prompt (next session)
 
 "Read LEDGER.md and src/App.vue. Forkable Chat POC (Vue 3 + Vite). All committed
-on `main`. Recent work: New/Clear confirm dialogs, New opens a new window,
-Restore-from-context, Modify (branch a user turn into a new session + inline
-edit + resend whole chat), and per-window session isolation (hash-driven
-#fork=1/#new=1, Modify works in forked windows, refresh survives). Then pick the top unopened TODO item in the ledger: verify Modify->edit->Save
-actually sends + Fork-window-refresh + Modify/Send in a real browser (needs the
-live llama.cpp server, http://localhost:8080/v1 + key/model), or the optional
-session switching inside a forked window.
-NOTE: the Modify resend bug (stale in-flight reply resurfaced in the branch
-session) is FIXED and committed: reply() now captures its owning session at entry
-and drops the aborted reply's orphan slot from it, and guards activeController so
-a newer reply is never clobbered; modify() already slices following context. The
-cleanup (removed TEMP DEBUG block + scratch files) is also committed. Recent
-commits since then: (a) `44954f3` fixes saveEdit/reply() ordering after a
-Save-edit (append fresh reply slot with a new nextSeq instead of rebuilding as
-`[...visible, slot, ...hidden]`); (b) `a4e456a` fixes the fork window opening
-empty — the child onMounted must check the fresh `fcp_fork_pending` payload
-before the shared `fcp_fork_store`, which was shadowing brand-new forks once the
-store was populated. Both are committed and covered by tests. What still needs a
-real browser + the live llama.cpp server (http://localhost:8080/v1 + key/model):
-full Modify->edit->Save send (200 + streaming), Fork-window-refresh + Modify/Send
-flow, and the in-flight-modify abort path (all confirmed offline by mounted
-component tests, `npm test` green = 6 files / 10 tests)."
+on `main`. **Refactor A (composables) AND C (template SFCs) are DONE** — the
+template is decomposed into `Header`, `ControlsRow`, `ChatList`, `Composer`,
+`ForkNav`; App.vue is thin with unchanged composable wiring; 44 tests green,
+build clean. Nothing mandatory remains. Optionally D/E (Pinia/Router) only if
+this becomes a real long-term app. Record progress in LEDGER.md. (Live-server
+verification of full send / fork-refresh flows still needs the live llama.cpp
+server.)""
