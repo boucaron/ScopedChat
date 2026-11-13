@@ -155,31 +155,41 @@ onMounted(() => {
   loadForkStore()                 // may already hold persisted fork sessions (e.g. after refresh)
 
   if (location.hash.includes('fork=1')) {
-    // This tab is a fork window. Rehydrate from the persisted store if the
-    // one-time sessionStorage transfer was already consumed (after a refresh).
-    if (forkStore && forkActiveId && forkStore[forkActiveId]) {
-      forkMode.value = true
-      activeId.value = forkActiveId
-      return
-    }
-    let s = null
-    // One-time payload transferred from the parent window. localStorage is
-    // shared across same-origin tabs (unlike sessionStorage, which lives per
-    // top-level browsing context and is NOT reliably handed to a window.open
-    // popup), so this cross-tab transfer works in a new tab too.
+    // A fork window receives a one-time payload from the parent window. localStorage
+    // is shared across same-origin tabs (unlike sessionStorage, which lives per
+    // top-level browsing context and is NOT reliably handed to a window.open popup),
+    // so the parent writes the payload here and we read it here.
+    //
+    // PENDING always wins over the persisted store: a pending payload is a NEW fork,
+    // so it must shadow the store. Only when there is NO pending — a refresh of a
+    // fork window whose payload was already consumed — do we rehydrate the stored
+    // session. Without this ordering, a populated fork store (from any prior fork
+    // window, since the store is shared) would shadow a brand-new fork payload and
+    // the new fork window would silently show the old/empty session.
     const pending = localStorage.getItem('fcp_fork_pending')
+    let s = null
     if (pending) {
       try {
         const d = JSON.parse(pending)
         s = newSession(null, d.system || ''); s.items = d.items || []
       } catch {}
-      localStorage.removeItem('fcp_fork_pending')   // one-time
+      localStorage.removeItem('fcp_fork_pending')   // one-time, consumed on mount
     }
-    if (!s) s = newSession(null, '')           // fallback if no pending transfer
-    forkStore = { [s.id]: s }; forkActiveId = s.id
+    if (s) {
+      // New fork.
+      forkStore = { [s.id]: s }; forkActiveId = s.id
+    } else if (forkStore && forkActiveId && forkStore[forkActiveId]) {
+      // Refresh of an already-created fork window (payload already consumed):
+      // rehydrate the persisted session and keep its active id.
+      activeId.value = forkActiveId
+    } else {
+      // No payload and no stored session: an empty fork window.
+      s = newSession(null, '')
+      forkStore = { [s.id]: s }; forkActiveId = s.id
+    }
     forkMode.value = true
     saveForkStore()
-    activeId.value = s.id
+    activeId.value = forkActiveId
     return
   }
   if (location.hash.includes('new=1')) {
