@@ -305,6 +305,15 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   `fork-session-switch.test.js`: replaced the "Fork-in-window diverges" case with
   one asserting refork writes a fresh payload and leaves the in-window session
   untouched. `npm test` green (5 files / 9 tests), `npm run build` clean.
+- **[Feature] Fork carries the whole session (committed `f80a375`)** — `fork()` was
+  filtering `!it.hidden`, so a branch got only the projection (visible turns) and
+  silently dropped the turns that had been removed from context. Changed the filter
+  to copy **every** item (`{ ...it }`, keeping `hidden`), so a fork includes the
+  hidden/restorable turns alongside the visible ones. They stay hidden in the fork
+  and remain excluded from its context via `projection` when it sends, but the
+  history is no longer lost across the branch. Added
+  `src/__tests__/fork-carries-whole-session.test.js` (fork payload contains A, B,
+  and the edited A-edited; the hidden turn keeps `hidden:true`).
 - **[Cleanup] Removed leftover debug artifacts (committed `af50640`)** — deleted the
   scratch `src/__tests__/dbg.test.js` and removed the `console.log("[DBG] ORDER",
   …)` (printed on every reply) from `reply()` in `App.vue`; no other `[dbg]` /
