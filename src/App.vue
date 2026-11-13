@@ -302,8 +302,12 @@ async function reply(userItems) {
 }
 function fork(isSel) {
   const src = session.value
+  // Fork copies the whole session — hidden (removed-from-context, but still
+  // restorable) turns included alongside the visible ones — so nothing is lost
+  // across the branch. Hidden items stay hidden in the fork and are still
+  // excluded from its context via projection when it sends.
   const items = src.items.filter(
-    it => !it.hidden && (!isSel || selected.value.has(it.seq))
+    it => !isSel || selected.value.has(it.seq)
   ).map(it => ({ ...it }))
   if (isSel && !items.length) { alert('Select items first'); return }
   // Fork ALWAYS opens a NEW window — even from within a fork window, so you can
