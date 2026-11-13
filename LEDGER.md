@@ -305,6 +305,14 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   `fork-session-switch.test.js`: replaced the "Fork-in-window diverges" case with
   one asserting refork writes a fresh payload and leaves the in-window session
   untouched. `npm test` green (5 files / 9 tests), `npm run build` clean.
+- **[Feature] New in fork window asks for confirmation (committed `d1023bb`)** —
+  `newNow()` in fork mode now prompts `window.confirm(...)` before switching to a
+  fresh in-window empty session when the current session has any items. The
+  current session stays in the fork store (reachable via back/forward). Parent
+  mode New still opens a brand-new window (nothing wiped, no guard). Added
+  `src/__tests__/new-confirms.test.js`; updated `fork-session-switch.test.js`
+  to stub `window.confirm` (jsdom's default returns false, so New would no
+  longer proceed without it). `npm test` green (7 files / 12 tests).
 - **[Feature] Fork carries the whole session (committed `f80a375`)** — `fork()` was
   filtering `!it.hidden`, so a branch got only the projection (visible turns) and
   silently dropped the turns that had been removed from context. Changed the filter
