@@ -216,6 +216,27 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 - **[Fix] No-op Save no longer resends** — `saveEdit()` short-circuits when the
   edited text equals the current turn, so Save without changes only closes the
   editor instead of churning the working memory via `sendAll()`.
+- **[Fix] saveEdit / reply() order broke after Save-edit (committed `44954f3`)** —
+  after a Modify -> edit -> Save, `reply()` rebuilt the session as
+  `[...visible, slot, ...hidden]`, putting the fresh reply before the hidden tail
+  and reordering the tail. Fixed in `reply()`: import `nextSeq` from `./session`,
+  set `slot.seq = nextSeq(target.items)`, append `target.items = [...target.items,
+  slot]`, and read the live slot as `target.items[target.items.length - 1]`.
+  `saveEdit()` already ordered items correctly (hide tail + append edited entry at
+  end); the reorder bug was in `reply()`, and `buildMessages`/`projection` already
+  exclude hidden items so the resend payload was fine. Updated
+  `src/__tests__/modify-inflight.test.js`; `npm test` green. Deleted scratch
+  `src/__tests__/zzz-repro.test.js`.
+- **[Fix] Fork window opened empty: shared fork store shadowed the fresh payload (committed `a4e456a`)** — the fork child `onMounted` checked the persisted
+  `fcp_fork_store` *before* the one-time cross-tab `fcp_fork_pending` payload.
+  `localStorage` is shared same-origin, so once any fork window had opened (or a
+  fork window was refreshed) the store was populated and the child returned that
+  stale session, so new fork / Fork-selection windows came up empty of forked
+  content. Reordered so `fcp_fork_pending` always wins (a new fork); fall back to
+  the persisted session only when there is no pending (a refresh). Added
+  `src/__tests__/fork-pending-transfer.test.js` (populated-store + refresh
+  cases); deleted throwaway `zzz-fork-*.test.js`. `npm test` green (6 files,
+  10 tests). `App.vue` only.
 
 ### TODO / open items
 
@@ -293,6 +314,16 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   top-level context and not reliably handed to a `window.open` popup, so new
   tab forks could open empty). Patched `fork()` + child `onMounted`; updated
   `FORK_NEW_WINDOW.md`.
+- **Fork window still opened empty after the above** — the child checked the
+  persisted `fcp_fork_store` *before* `fcp_fork_pending`. Since the store is
+  shared same-origin it was already populated after any prior fork/refresh, so a
+  brand-new fork payload was shadowed by the stale session. Reordered so the
+  pending payload always wins; fall back to the persisted session only on a
+  refresh (no pending). Fixed in `src/App.vue` `onMounted`; added
+  `src/__tests__/fork-pending-transfer.test.js` (populated-store case shows the
+  fresh fork instead of the stale session; refresh case still rehydrates).
+
+### Open concern (RESOLVED)
 - `requestExtra()` now emits the documented reference-client extras
   (`return_progress: true`, `sse_ping_interval: 1`, `tools` = get_datetime /
   get_info) so the "Working memory" panel mirrors the real POST body.
@@ -317,17 +348,23 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
   Fork-window-refresh + Modify/Send flow in a real browser still need the
   running llama.cpp server (`http://localhost:8080/v1` + key/model) — not
   available in this session. The Modify->edit->Save and in-flight-modify paths
-  are confirmed by mounted component tests (`npm test` green, 5 tests).
+  are confirmed by mounted component tests (`npm test` green, 10 tests). Fork
+  windows now correctly carry their forked content (payload ordering fixed).
 - ~~Optional: session switching inside a forked window (single-session-at-a-time
   like the parent)~~ — **DONE** (see Feature entry above under Task log).
 
 ### In progress (RESOLVED — see DONE entry below)
-- **Root cause (confirmed via Test A vs B):** both problems are in `reply()`'s
-  `finally`. (1) Orphan filtered from the wrong session: when a newer Save
-  aborted the in-flight reply, `session.value` had already switched to the branch
-  session, so the orphan slot (from the ORIGINAL session) was filtered against the
-  branch — a no-op — and leaked back as stale context. (2) `activeController =
-  null` unconditionally clobbered the newer in-flight controller.
+- **Fork window empty, confirmed root cause + fixed (committed `a4e456a`).**
+  (1) The fork child `onMounted` took an early-return that rehydrated the
+  persisted `fcp_fork_store` whenever it was populated, and checked that store
+  *before* the one-time `fcp_fork_pending` payload. Because `localStorage` is
+  shared same-origin, the store was already populated after any prior fork window
+  or a refresh, so every new fork (plain or selection) returned the stale
+  session and opened empty. Confirmed via `src/__tests__/zzz-fork-store.test.js`
+  (populated store -> stale session) before the fix. (2) Fix: reordered so the
+  pending payload always wins (a new fork); fall back to the persisted session
+  only when there is no pending (a refresh), so refresh still rehydrates. Both
+  cases covered by `fork-pending-transfer.test.js`. `npm test` green.
 - **Fix (the user's "remove all following context on Modify"):** `reply()` now
   captures `const target = session.value` at entry and, on abort, removes the
   orphan slot from `target.items` (its true owning session) and persists that
@@ -448,5 +485,14 @@ NOTE: the Modify resend bug (stale in-flight reply resurfaced in the branch
 session) is FIXED and committed: reply() now captures its owning session at entry
 and drops the aborted reply's orphan slot from it, and guards activeController so
 a newer reply is never clobbered; modify() already slices following context. The
-cleanup (removed TEMP DEBUG block + scratch files) is also committed. Only the
-live-server send verification + optional forked-window session switching remain."
+cleanup (removed TEMP DEBUG block + scratch files) is also committed. Recent
+commits since then: (a) `44954f3` fixes saveEdit/reply() ordering after a
+Save-edit (append fresh reply slot with a new nextSeq instead of rebuilding as
+`[...visible, slot, ...hidden]`); (b) `a4e456a` fixes the fork window opening
+empty — the child onMounted must check the fresh `fcp_fork_pending` payload
+before the shared `fcp_fork_store`, which was shadowing brand-new forks once the
+store was populated. Both are committed and covered by tests. What still needs a
+real browser + the live llama.cpp server (http://localhost:8080/v1 + key/model):
+full Modify->edit->Save send (200 + streaming), Fork-window-refresh + Modify/Send
+flow, and the in-flight-modify abort path (all confirmed offline by mounted
+component tests, `npm test` green = 6 files / 10 tests)."
