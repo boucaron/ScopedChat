@@ -435,6 +435,9 @@ function newNow() {
   // switch to it — staying in-window is what gives the fork its back/forward
   // stack. Otherwise "New" still opens a brand-new window, like the parent.
   if (forkMode.value) {
+    // Switching away from a session that has content is easy to do by accident;
+    // the current one stays in the fork store (back/forward), but confirm first.
+    if (session.value.items.length && !window.confirm('Start a new empty session? The current one is kept (back/forward).')) return
     const s = newSession(null, '')
     forkStore = forkStore || {}
     forkStore[s.id] = s

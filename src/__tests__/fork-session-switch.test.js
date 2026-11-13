@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import App from '../App.vue'
 
@@ -38,11 +38,17 @@ const click = async (w, label) => {
   await flush()
 }
 
+// New() in fork mode now asks for confirmation when the session has content;
+// jsdom's default window.confirm returns false, so the back/forward tests stub it.
+const confirmOrig = window.confirm
+
 describe('Fork window session switching (back/forward)', () => {
   beforeEach(async () => {
     try { localStorage.clear() } catch {}
     streamSpy.mockClear()
+    window.confirm = () => true
   })
+  afterEach(() => { window.confirm = confirmOrig })
 
   it('steps back/forward between sessions it contains', async () => {
     const w = mount(App)
@@ -78,7 +84,7 @@ describe('Fork window session switching (back/forward)', () => {
     await flush()
     expect(items(w).join('|')).toContain('source message')
 
-    // Refork: must NOT diverge in-window — the current session is left untouched.
+    // Refork opens a new window; the current (fork-window) session is left untouched.
     await click(w, 'Fork')
     await flush()
     expect(items(w).join('|')).toContain('source message')
