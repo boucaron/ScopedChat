@@ -307,20 +307,12 @@ function fork(isSel) {
     it => !it.hidden && (!isSel || selected.value.has(it.seq))
   ).map(it => ({ ...it }))
   if (isSel && !items.length) { alert('Select items first'); return }
-  if (forkMode.value) {
-    // Stays in this window: clone into a new isolated fork session and switch to
-    // it, so the fork window has a divergent session to step back/forward between.
-    const s = newSession(src.id, src.system)
-    s.items = items
-    forkStore = forkStore || {}
-    forkStore[s.id] = s
-    saveForkStore()
-    switchForkSession(s.id)
-  } else {
-    // Cross-tab, one-time payload — same key onMounted reads on the child side.
-    localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
-    window.open((window.location.origin || '') + '/#fork=1', '_blank')
-  }
+  // Fork ALWAYS opens a NEW window — even from within a fork window, so you can
+  // refork the same session. The one-time cross-tab payload shadows any persisted
+  // fork store on the child's onMounted, so a refork never resurrects the current
+  // in-window session as it did before (that in-window diverge was the bug).
+  localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
+  window.open((window.location.origin || '') + '/#fork=1', '_blank')
 }
 
 function remove() {

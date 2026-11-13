@@ -69,36 +69,21 @@ describe('Fork window session switching (back/forward)', () => {
     expect(items(w).join('|')).not.toContain('session A')
   })
 
-  it('Fork-in-window creates a divergent session and back steps to it', async () => {
+  it('Fork in a fork window reforks into a NEW window instead of diverging in-window', async () => {
     const w = mount(App)
 
-    // Session 1: a source message.
+    // A source message in the current (fork-window) session.
     await w.find('textarea[placeholder*="Message"]').setValue('source message')
     await click(w, 'Send')
     await flush()
     expect(items(w).join('|')).toContain('source message')
 
-    // Fork-in-window: clones the current session into a new one and switches.
+    // Refork: must NOT diverge in-window — the current session is left untouched.
     await click(w, 'Fork')
     await flush()
-    // Now on the fork (session 2), which still carries the source content.
     expect(items(w).join('|')).toContain('source message')
-
-    // The fork diverges with its own message.
-    await w.find('textarea[placeholder*="Message"]').setValue('fork message')
-    await click(w, 'Send')
-    await flush()
-    expect(items(w).join('|')).toContain('fork message')
-
-    // Back: the source session has no 'fork message' -> discriminating check.
-    await click(w, 'Previous session')
-    await flush()
-    expect(items(w).join('|')).not.toContain('fork message')
-    expect(items(w).join('|')).toContain('source message')
-
-    // Forward: the fork is restored with its divergent content.
-    await click(w, 'Next session')
-    await flush()
-    expect(items(w).join('|')).toContain('fork message')
+    // ...and a fresh one-time payload was written for the (new) window to consume.
+    const pending = JSON.parse(localStorage.getItem('fcp_fork_pending'))
+    expect(pending.items.map(x => x.content)).toContain('source message')
   })
 })
