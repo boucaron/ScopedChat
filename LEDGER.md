@@ -293,6 +293,22 @@ Status legend: `DONE` | `TODO` | `BLOCKED`.
 ## Current status (continuation handoff)
 
 ### Done
+- **[Fix] Refork opens a new window instead of diverging in-window (committed `72d714d`)** —
+  in `fork()`, when `forkMode` was true (already inside a fork window) clicking
+  **Fork** / **Fork selection** cloned the current session into the window's own
+  `forkStore` and switched to it — so a second fork could *never* open a new
+  window; reforking the same session was impossible. Fixed so `fork()` now ALWAYS
+  writes the one-time `fcp_fork_pending` payload + `window.open('#fork=1')`,
+  regardless of `forkMode`. The child's `onMounted` takes the fresh pending over
+  the persisted store, so a refork can't resurrect the current in-window session.
+  `New` still adds in-window (drives the back/forward stack). Updated
+  `fork-session-switch.test.js`: replaced the "Fork-in-window diverges" case with
+  one asserting refork writes a fresh payload and leaves the in-window session
+  untouched. `npm test` green (5 files / 9 tests), `npm run build` clean.
+- **[Cleanup] Removed leftover debug artifacts (committed `af50640`)** — deleted the
+  scratch `src/__tests__/dbg.test.js` and removed the `console.log("[DBG] ORDER",
+  …)` (printed on every reply) from `reply()` in `App.vue`; no other `[dbg]` /
+  `window.__fcp` markers remain. `npm test` green, `npm run build` clean.
 - **[Fix] Modify did not cleanly drop following context on the resend** —
   both problems were in `reply()`'s `finally`: the aborted reply's orphan slot
   was filtered against `session.value`, which had already switched to the branch
