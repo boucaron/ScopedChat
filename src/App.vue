@@ -264,7 +264,6 @@ async function reply(userItems) {
   // reactive proxy).
   const slot = { seq: nextSeq(target.items), role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
   target.items = [...target.items, slot]
-  console.log("[DBG] ORDER", session.value.items.map(x => x.role + ":" + String(x.content||"").slice(0,5) + (x.hidden ? "(hid)" : "")))
   // The slot above was wrapped in a reactive proxy inside target.items. Mutating
   // the raw `slot` (as the state/commentary elsewhere do) would NOT trigger Vue,
   // so streamed chunks would never re-render. Grab the proxy and mutate THAT, so
