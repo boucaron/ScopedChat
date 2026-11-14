@@ -1,17 +1,50 @@
 import { ref, computed, watch, onMounted, reactive } from 'vue'
-import { nextSeq, newSession } from '../session'
+import { newSession } from '../session'
 import { loadActive, setActive, getSession, saveSession } from '../store'
+import type { Ref, ComputedRef } from 'vue'
+import type { Session, SessionItem } from '../types'
 
 // Session + fork-window state: the foundational composable. Owns the header
 // inputs, the reactive `session` computed, fork detection + isolation, and
 // persistence + ephemeral resets.
-export function useSession() {
-  const endpoint = ref((import.meta.env.VITE_ENDPOINT || '').trim() || 'http://localhost:8080/v1')
+export interface UseSessionReturn {
+  endpoint: Ref<string>
+  sysInput: Ref<string>
+  msgInput: Ref<string>
+  busy: Ref<boolean>
+  activeId: Ref<string | null>
+  selected: Ref<Set<number>>
+  keyInput: Ref<string>
+  modelInput: Ref<string>
+  forkMode: Ref<boolean>
+  forkSig: Ref<number>
+  session: ComputedRef<Session>
+  ensure(): void
+  onModelInput(e: Event): void
+  onKeyInput(e: Event): void
+  clearKey(): void
+  clearModel(): void
+  loadForkStore(): void
+  saveForkStore(): void
+  createForkSession(system: string): Session
+  forkSessionList(): Session[]
+  forkIndex(): number
+  setForkActive(id: string): void
+  resetEphemeral(): void
+  sel(seq: number): boolean
+  toggle(seq: number): void
+}
+
+export function useSession(): UseSessionReturn {
+  // VITE_ENDPOINT is only defined at build time (Vite); at runtime in tests it
+  // is undefined, so the fallback default is used. import.meta.env is untyped
+  // here (vite/client types not included in tsconfig), hence the cast.
+  const endpoint = ref(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ENDPOINT || '').trim() || 'http://localhost:8080/v1')
   const sysInput = ref('')
   const msgInput = ref('')
   const busy = ref(false)
   const activeId = ref(loadActive())
-  const selected = ref(new Set())
+  const selected = ref(new Set<number>())
   const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
   const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
 
@@ -22,19 +55,19 @@ export function useSession() {
   const forkSig = ref(0)
   // Isolated per-window session store (separate localStorage namespace), so a
   // window keeps its OWN sessions and never touches the parent's shared store.
-  let forkStore = null        // { id: sessionObj }
-  let forkActiveId = null     // active session id within THIS window
+  let forkStore: Record<string, Session> | null = null        // { id: sessionObj }
+  let forkActiveId: string | null = null     // active session id within THIS window
   const FORK_STORE_KEY = 'fcp_fork_store'
   const FORK_ACTIVE_KEY = 'fcp_fork_active'
 
   function loadForkStore() {
-    try { const raw = localStorage.getItem(FORK_STORE_KEY); if (raw) { forkStore = JSON.parse(raw); forkActiveId = localStorage.getItem(FORK_ACTIVE_KEY) } } catch {}
+    try { const raw = localStorage.getItem(FORK_STORE_KEY); if (raw) { forkStore = JSON.parse(raw) as Record<string, Session>; forkActiveId = localStorage.getItem(FORK_ACTIVE_KEY) } } catch {}
   }
   function saveForkStore() {
-    try { localStorage.setItem(FORK_STORE_KEY, JSON.stringify(forkStore)); localStorage.setItem(FORK_ACTIVE_KEY, forkActiveId) } catch {}
+    try { localStorage.setItem(FORK_STORE_KEY, JSON.stringify(forkStore)); localStorage.setItem(FORK_ACTIVE_KEY, String(forkActiveId)) } catch {}
   }
   // Create + add an empty in-window fork session (drives the back/forward stack).
-  function createForkSession(system) {
+  function createForkSession(system: string): Session {
     const s = newSession(null, system)
     forkStore = forkStore || {}
     forkStore[s.id] = s
@@ -42,20 +75,20 @@ export function useSession() {
     saveForkStore()
     return s
   }
-  function setForkActive(id) { forkActiveId = id; forkSig.value++ }
-  function forkSessionList() { if (!forkStore) return []; return Object.values(forkStore) }
-  function forkIndex() { return forkSessionList().findIndex(s => s.id === forkActiveId) }
-  function resetEphemeral() { selected.value = new Set() }
+  function setForkActive(id: string) { forkActiveId = id; forkSig.value++ }
+  function forkSessionList(): Session[] { if (!forkStore) return []; return Object.values(forkStore) }
+  function forkIndex(): number { return forkSessionList().findIndex(s => s.id === forkActiveId) }
+  function resetEphemeral() { selected.value = new Set<number>() }
 
   // --- header / key / model inputs ------------------------------------------
-  function onModelInput(e) {
-    const v = e.target.value
+  function onModelInput(e: Event) {
+    const v = (e.target as HTMLInputElement).value
     modelInput.value = v
     if (v) localStorage.setItem('model', v)
     else localStorage.removeItem('model')
   }
-  function onKeyInput(e) {
-    const v = e.target.value
+  function onKeyInput(e: Event) {
+    const v = (e.target as HTMLInputElement).value
     keyInput.value = v
     if (v) localStorage.setItem('apiKey', v)
     else localStorage.removeItem('apiKey')
@@ -72,7 +105,7 @@ export function useSession() {
     localStorage.removeItem('model')
   }
 
-  const session = computed(() => {
+  const session = computed<Session>(() => {
     // Read `forkSig` so switching the active fork session re-runs this computed.
     forkSig.value
     if (forkMode.value && forkActiveId && forkStore && forkStore[forkActiveId]) {
@@ -81,8 +114,8 @@ export function useSession() {
     return reactive(getSession(activeId.value) || newSession())
   })
   // item selection helpers (template bindings).
-  function sel(seq) { return selected.value.has(seq) }
-  function toggle(seq) { selected.value.has(seq) ? selected.value.delete(seq) : selected.value.add(seq) }
+  function sel(seq: number) { return selected.value.has(seq) }
+  function toggle(seq: number) { selected.value.has(seq) ? selected.value.delete(seq) : selected.value.add(seq) }
 
   function ensure() {
     if (!getSession(activeId.value)) { const s = newSession(null, sysInput.value); saveSession(s); setActive(s.id); activeId.value = s.id }
@@ -97,11 +130,11 @@ export function useSession() {
       // persisted store: a pending payload is a NEW fork (shadow the store); only a
       // refresh (no pending) rehydrates the stored session.
       const pending = localStorage.getItem('fcp_fork_pending')
-      let s = null
+      let s: Session | null = null
       if (pending) {
         try {
           const d = JSON.parse(pending)
-          s = newSession(null, d.system || ''); s.items = d.items || []
+          s = newSession(null, d.system || ''); s.items = (d.items || []) as SessionItem[]
         } catch {}
         localStorage.removeItem('fcp_fork_pending')   // one-time, consumed on mount
       }
@@ -135,7 +168,7 @@ export function useSession() {
   // On active-session switch, reset ephemeral UI state (editing reset lives in
   // useEditing, same watch).
   watch(activeId, () => {
-    selected.value = new Set(); sysInput.value = session.value.system || ''
+    selected.value = new Set<number>(); sysInput.value = session.value.system || ''
   })
   watch(() => session.value.system, v => sysInput.value = v || '')
   watch(sysInput, v => { session.value.system = v })

@@ -1,11 +1,37 @@
+import type { Ref } from 'vue'
+import type { Session } from '../types'
 import { appendItem, hideItems } from '../session'
 import { newSession } from '../session'
 
-// Fork / remove-restore / fork-window navigation / New / Clear. Depends on
-// useSession's session + fork state and useEditing's clearEditing.
-export function useFork({ session, forkMode, selected, setForkActive, createForkSession,
-                          forkSessionList, forkIndex, resetEphemeral, clearEditing } = {}) {
-  function fork(isSel) {
+/** Fork / remove-restore / fork-window navigation / New / Clear deps. */
+export interface UseForkDeps {
+  session: Ref<Session>
+  forkMode: Ref<boolean>
+  selected: Ref<Set<number>>
+  setForkActive: (id: string) => void
+  createForkSession: (system: string) => Session
+  forkSessionList: () => Session[]
+  forkIndex: () => number
+  resetEphemeral: () => void
+  clearEditing: () => void
+}
+
+export interface UseForkReturn {
+  fork(isSel?: boolean): void
+  remove(): void
+  restore(): void
+  switchForkSession(id: string): void
+  prevForkSession(): void
+  nextForkSession(): void
+  newNow(): void
+  clearSession(): void
+}
+
+export function useFork(deps: UseForkDeps): UseForkReturn {
+  const { session, forkMode, selected, setForkActive, createForkSession,
+           forkSessionList, forkIndex, resetEphemeral, clearEditing } = deps
+
+  function fork(isSel: boolean = false) {
     const src = session.value
     // Fork copies the whole session (hidden/restorable turns included) so nothing
     // is lost across the branch; hidden stay hidden, excluded via projection.
@@ -22,7 +48,7 @@ export function useFork({ session, forkMode, selected, setForkActive, createFork
   function remove() {
     if (!selected.value.size) { alert('Select items first') ; return }
     session.value.items = hideItems(session.value.items, [...selected.value])
-    selected.value = new Set()
+    selected.value = new Set<number>()
   }
   // Restore previously removed (hidden) items back into context.
   function restore() {
@@ -30,12 +56,12 @@ export function useFork({ session, forkMode, selected, setForkActive, createFork
     session.value.items = session.value.items.map(it =>
       selected.value.has(it.seq) ? { ...it, hidden: false } : it
     )
-    selected.value = new Set()
+    selected.value = new Set<number>()
   }
   // Fork-session switching (back/forward). The fork window holds multiple sessions
   // in its own isolated store (forkStore) and is single-session-at-a-time like the
   // parent, but you can step back/forward between the forks it contains.
-  function switchForkSession(id) {
+  function switchForkSession(id: string) {
     setForkActive(id)
     resetEphemeral()
     clearEditing()
@@ -71,7 +97,7 @@ export function useFork({ session, forkMode, selected, setForkActive, createFork
 
   function clearSession() {
     if (session.value.items.length && !window.confirm('Clear all messages from the current session?')) return
-    session.value.items = []; selected.value = new Set()
+    session.value.items = []; selected.value = new Set<number>()
   }
 
   return { fork, remove, restore, switchForkSession, prevForkSession, nextForkSession, newNow, clearSession }

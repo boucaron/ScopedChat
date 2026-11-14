@@ -1,9 +1,21 @@
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
+import type { RequestExtra, ToolDef } from '../types'
 
-// Optional request settings surfaced as header toggles. They default to the
-// reference-client's documented-working values and are user-tweakable.
-// Depends only on `modelInput` (from useSession) for the `model` field.
-export function useRequestSettings({ modelInput } = {}) {
+/** Optional request settings surfaced as header toggles. They default to the
+ * reference-client's documented-working values and are user-tweakable.
+ * Depends only on `modelInput` (from useSession) for the `model` field. */
+export interface UseRequestSettingsReturn {
+  rpProgress: Ref<boolean>
+  pingInput: Ref<string>
+  useTools: Ref<boolean>
+  toolsTime: Ref<boolean>
+  toolsInfo: Ref<boolean>
+  persistSetting(k: string, v: unknown): void
+  resetRequestSettings(): void
+  requestExtra(): RequestExtra
+}
+
+export function useRequestSettings({ modelInput }: { modelInput?: Ref<string> } = {}): UseRequestSettingsReturn {
   const rpProgress = ref(localStorage.getItem('fcp_return_progress') !== 'false')
   // '' means "use default (1)" for the interval input.
   const pingInput = ref(localStorage.getItem('fcp_sse_ping_interval') || '1')
@@ -11,7 +23,7 @@ export function useRequestSettings({ modelInput } = {}) {
   const toolsTime = ref(localStorage.getItem('fcp_tool_time') !== 'false')
   const toolsInfo = ref(localStorage.getItem('fcp_tool_info') !== 'false')
 
-  function persistSetting(k, v) { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) }
+  function persistSetting(k: string, v: unknown) { if (v) localStorage.setItem(k, String(v)); else localStorage.removeItem(k) }
 
   // Restore the optional request settings to the documented default.
   function resetRequestSettings() {
@@ -26,9 +38,9 @@ export function useRequestSettings({ modelInput } = {}) {
     }
   }
 
-  function requestExtra() {
-    const extra = {
-      model: modelInput.value,
+  function requestExtra(): RequestExtra {
+    const extra: RequestExtra = {
+      model: modelInput?.value,
       reasoning_format: 'auto',
       reasoning_control: true,
       backend_sampling: false,
@@ -38,19 +50,19 @@ export function useRequestSettings({ modelInput } = {}) {
     if (rpProgress.value) extra.return_progress = true
     const ping = Number(pingInput.value)
     if (Number.isFinite(ping) && ping >= 0) extra.sse_ping_interval = ping
-    const tools = []
+    const tools: ToolDef[] = []
     if (toolsTime.value) {
       tools.push({ type: 'function', function: {
         name: 'get_datetime',
         description: 'Returns the current local date and time in ISO 8601 format, with the IANA time zone name',
-        parameters: { type: 'object', properties: {}, required: [] }
+        parameters: { type: 'object', properties: {}, required: [] as string[] }
       } })
     }
     if (toolsInfo.value) {
       tools.push({ type: 'function', function: {
         name: 'get_info',
         description: 'Get runtime info (OS name), may call when user asks about local files or shell commands',
-        parameters: { type: 'object', properties: {}, required: [] }
+        parameters: { type: 'object', properties: {}, required: [] as string[] }
       } })
     }
     if (useTools.value && tools.length) extra.tools = tools

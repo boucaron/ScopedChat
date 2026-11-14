@@ -1,13 +1,27 @@
-import { nextSeq } from '../session'
+import type { ComputedRef, Ref } from 'vue'
+import type { Session, SessionItem, RequestExtra } from '../types'
+import type { Msg } from '../memory'
+import { appendItem, nextSeq } from '../session'
 import { streamChat } from '../llm'
-import { appendItem } from '../session'
 import { saveSession } from '../store'
 
-// Streaming reply with one in-flight AbortController so a newer edit supersedes
-// the previous one (latest edit wins). Depends on useSession's session/payload/
-// endpoint/keyInput/busy/msgInput and useRequestSettings' requestExtra.
-export function useSend({ session, payload, requestExtra, endpoint, keyInput, busy, msgInput } = {}) {
-  let activeController = null          // one in-flight reply at a time
+/** The request body slice `useSend` reads from `useRequestSettings`. */
+export type RequestPayload = { messages: Msg[]; stream: boolean }
+
+/** Dependencies wired from useSession + useRequestSettings in App.vue. */
+export interface UseSendDeps {
+  session: Ref<Session>
+  payload: ComputedRef<RequestPayload>
+  requestExtra: () => RequestExtra
+  endpoint: Ref<string>
+  keyInput: Ref<string>
+  busy: Ref<boolean>
+  msgInput: Ref<string>
+}
+
+export function useSend(deps: UseSendDeps) {
+  const { session, payload, requestExtra, endpoint, keyInput, busy, msgInput } = deps
+  let activeController: AbortController | null = null          // one in-flight reply at a time
   let ridN = 0                         // reply-slot counter (identity-safe drop)
   function rid() { return 'rid' + (++ridN) }
 
@@ -20,7 +34,7 @@ export function useSend({ session, payload, requestExtra, endpoint, keyInput, bu
     await reply(items)
   }
 
-  async function reply(userItems) {
+  async function reply(userItems: SessionItem[]) {
     // Capture owning session at entry: a later Modify can switch the active
     // session away, so the orphan slot must be dropped from THIS session.
     const target = session.value
@@ -30,7 +44,7 @@ export function useSend({ session, payload, requestExtra, endpoint, keyInput, bu
     busy.value = true
     // Append a fresh reply slot at the END so the edited entry stays the last
     // visible item; hidden tail is excluded from resend (projection) but kept.
-    const slot = { seq: nextSeq(target.items), role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
+    const slot: SessionItem = { seq: nextSeq(target.items), role: 'assistant', content: '', hidden: false, state: 'sending', __rid: rid() }
     target.items = [...target.items, slot]
     // Mutate the reactive proxy (not the raw slot) so each streamed chunk
     // re-renders live instead of all-at-once at stream end.
@@ -42,8 +56,9 @@ export function useSend({ session, payload, requestExtra, endpoint, keyInput, bu
       if (!live.content) live.content = '(empty response)'
     } catch (e) {
       // Superseded by a newer reply -> drop our orphan slot (no error shown).
+      const msg: string = e instanceof Error ? e.message : String(e)
       if (controller.signal.aborted) superseded = true
-      else { live.content = 'error: ' + e.message; live.state = 'error' }
+      else { live.content = 'error: ' + msg; live.state = 'error' }
     }
     finally {
       busy.value = false
