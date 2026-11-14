@@ -3,8 +3,8 @@ import { nextSeq, newSession } from '../session.js'
 import { loadActive, setActive, getSession, saveSession } from '../store.js'
 
 // Session + fork-window state: the foundational composable. Owns the header
-// inputs (endpoint / key / model / system), the reactive `session` computed,
-// fork-window detection + isolation, and all persistence + ephemeral resets.
+// inputs, the reactive `session` computed, fork detection + isolation, and
+// persistence + ephemeral resets.
 export function useSession() {
   const endpoint = ref((import.meta.env.VITE_ENDPOINT || '').trim() || 'http://localhost:8080/v1')
   const sysInput = ref('')
@@ -17,14 +17,11 @@ export function useSession() {
 
   // --- fork window state ----------------------------------------------------
   const forkMode = ref(false)
-  // Bumped by setForkActive(); lets the session computed depend on the active
-  // fork session even though forkActiveId is a plain (non-reactive) let.
+  // Bumped by setForkActive(); lets the session computed react to forkActiveId,
+  // a plain (non-reactive) let.
   const forkSig = ref(0)
-  // Isolated session store for a forked window. Mirrors fcp_sessions / fcp_active
-  // but in a separate localStorage namespace, so a window (parent or fork) keeps
-  // its OWN sessions and never touches the parent's shared store.
-  // Tab type is decided by the per-tab URL hash (#fork=1 / #new=1), not by the
-  // shared localStorage key, so the parent never mistakes itself for a fork.
+  // Isolated per-window session store (separate localStorage namespace), so a
+  // window keeps its OWN sessions and never touches the parent's shared store.
   let forkStore = null        // { id: sessionObj }
   let forkActiveId = null     // active session id within THIS window
   const FORK_STORE_KEY = 'fcp_fork_store'
@@ -63,8 +60,7 @@ export function useSession() {
     if (v) localStorage.setItem('apiKey', v)
     else localStorage.removeItem('apiKey')
   }
-  // Clear a stored credential/value (with a confirm guard only if something is
-  // already filled in, to avoid an accidental one-click wipe of the default).
+  // Clear a stored value only if it's already filled in (guard against wiping the default).
   function clearKey() {
     if (keyInput.value && !window.confirm('Clear the stored API key?')) return
     keyInput.value = ''
@@ -77,9 +73,7 @@ export function useSession() {
   }
 
   const session = computed(() => {
-    // Read `forkSig` so switching the active fork session (forkActiveId, a plain
-    // let that reactivity can't see) forces this computed to re-run. See
-    // setForkActive().
+    // Read `forkSig` so switching the active fork session re-runs this computed.
     forkSig.value
     if (forkMode.value && forkActiveId && forkStore && forkStore[forkActiveId]) {
       return reactive(forkStore[forkActiveId])
@@ -95,20 +89,15 @@ export function useSession() {
     sysInput.value = session.value.system || ''
   }
   onMounted(() => {
-    loadForkStore()                 // may already hold persisted fork sessions (e.g. after refresh)
+    loadForkStore()
 
     if (location.hash.includes('fork=1')) {
-      // A fork window receives a one-time payload from the parent window. localStorage
-      // is shared across same-origin tabs (unlike sessionStorage, which lives per
-      // top-level browsing context and is NOT reliably handed to a window.open popup),
-      // so the parent writes the payload here and we read it here.
-      //
-      // PENDING always wins over the persisted store: a pending payload is a NEW fork,
-      // so it must shadow the store. Only when there is NO pending — a refresh of a
-      // fork window whose payload was already consumed — do we rehydrate the stored
-      // session. Without this ordering, a populated fork store (from any prior fork
-      // window, since the store is shared) would shadow a brand-new fork payload and
-      // the new fork window would silently show the old/empty session.
+      // The child reads a one-time cross-tab payload the parent wrote to
+      // localStorage (sessionStorage isn't reliably handed to a window.open popup).
+      // PENDING wins over the persisted store: a pending payload is a NEW fork and
+      // must shadow the (possibly stale, shared) store; only a refresh (no pending)
+      // rehydrates the stored session. This ordering prevents a new fork from
+      // resurrecting an old session.
       const pending = localStorage.getItem('fcp_fork_pending')
       let s = null
       if (pending) {
@@ -119,14 +108,10 @@ export function useSession() {
         localStorage.removeItem('fcp_fork_pending')   // one-time, consumed on mount
       }
       if (s) {
-        // New fork.
         forkStore = { [s.id]: s }; forkActiveId = s.id
       } else if (forkStore && forkActiveId && forkStore[forkActiveId]) {
-        // Refresh of an already-created fork window (payload already consumed):
-        // rehydrate the persisted session and keep its active id.
-        activeId.value = forkActiveId
+        activeId.value = forkActiveId            // refresh: rehydrate persisted
       } else {
-        // No payload and no stored session: an empty fork window.
         s = newSession(null, '')
         forkStore = { [s.id]: s }; forkActiveId = s.id
       }
@@ -149,8 +134,8 @@ export function useSession() {
     }
   })
 
-  // On active-session switch, reset the ephemeral UI state (selected / streamed
-  // text / system). The editing-state reset lives in useEditing (same watch).
+  // On active-session switch, reset ephemeral UI state (editing reset lives in
+  // useEditing, same watch).
   watch(activeId, () => {
     selected.value = new Set(); sysInput.value = session.value.system || ''
   })
@@ -158,8 +143,8 @@ export function useSession() {
   watch(sysInput, v => { session.value.system = v })
   watch(session, s => {
     if (!s) return
+    // Keep this window's sessions isolated from the parent's store.
     if (forkMode.value) {
-      // Keep this window's own session(s) isolated from the parent's store.
       forkStore = forkStore || {}
       forkStore[s.id] = s
       saveForkStore()
