@@ -1,5 +1,5 @@
 import { ref, watch } from 'vue'
-import { appendItem } from '../session.js'
+import { appendItem } from '../session'
 
 // Inline editing / modify lifecycle (modify -> saveEdit -> cancelEdit).
 // Depends on useSession's session + activeId and useSend's sendAll.

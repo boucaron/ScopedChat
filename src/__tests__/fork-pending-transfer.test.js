@@ -8,7 +8,7 @@ import App from '../App.vue'
 // populated, and the old branch returned that stale session instead of the new
 // fork's content, so new fork windows came up empty of forked items.
 const streamSpy = vi.hoisted(() => vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }))
-vi.mock('../llm.js', () => ({ streamChat: streamSpy }))
+vi.mock('../llm', () => ({ streamChat: streamSpy }))
 
 let _store = {}
 const mem = {

@@ -5,7 +5,7 @@ import App from '../App.vue'
 // Fork copies the whole session: hidden (removed-from-context, still
 // restorable) turns are carried along with the visible ones, so a fork never
 // silently drops history.
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }),
 }))
 

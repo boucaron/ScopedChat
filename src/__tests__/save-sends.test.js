@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import App from '../App.vue'
-import { streamChat } from '../llm.js'
+import { streamChat } from '../llm'
 
 // Mock the SSE fetch so we never hit a real server and can assert the body.
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }),
 }))
 const streamSpy = streamChat

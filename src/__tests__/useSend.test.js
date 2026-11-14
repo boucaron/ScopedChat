@@ -4,7 +4,7 @@ import { useSend } from '../composables/useSend'
 
 // Controllable SSE mock: `respond` returns a plan per call.
 let respond
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn((ep, msgs, onDelta, key, extra, signal) =>
     new Promise((resolve, reject) => {
       const plan = respond(msgs, onDelta, signal, resolve, reject)
@@ -12,7 +12,7 @@ vi.mock('../llm.js', () => ({
       if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) })
     }))
 }))
-import { streamChat } from '../llm.js'
+import { streamChat } from '../llm'
 
 // Build a minimal dependency bundle (what useSession/useRequestSettings provide).
 const mkDeps = () => {

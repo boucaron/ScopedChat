@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
-import { buildMessages } from './memory.js'
-import { exportAll, importAll, listSessions, setActive } from './store.js'
+import { buildMessages } from './memory'
+import { exportAll, importAll, listSessions, setActive } from './store'
 import { useSession } from './composables/useSession'
 import { useRequestSettings } from './composables/useRequestSettings'
 import { useSend } from './composables/useSend'

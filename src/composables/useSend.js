@@ -1,7 +1,7 @@
-import { nextSeq } from '../session.js'
-import { streamChat } from '../llm.js'
-import { appendItem } from '../session.js'
-import { saveSession } from '../store.js'
+import { nextSeq } from '../session'
+import { streamChat } from '../llm'
+import { appendItem } from '../session'
+import { saveSession } from '../store'
 
 // Streaming reply with one in-flight AbortController so a newer edit supersedes
 // the previous one (latest edit wins). Depends on useSession's session/payload/

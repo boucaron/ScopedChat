@@ -5,7 +5,7 @@ import App from '../App.vue'
 // Controllable SSE mock. `respond` returns a plan per call; the first reply is
 // slow so it is still in-flight when the second (from Modify -> Save) aborts it.
 let respond
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn((ep, msgs, onDelta, key, extra, signal) =>
     new Promise((resolve, reject) => {
       const plan = respond(msgs, onDelta, signal, resolve, reject)
@@ -13,7 +13,7 @@ vi.mock('../llm.js', () => ({
       if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) })
     }))
 }))
-import { streamChat } from '../llm.js'
+import { streamChat } from '../llm'
 
 let _store = {}
 const mem = {

@@ -1,6 +1,6 @@
 import { ref, computed, watch, onMounted, reactive } from 'vue'
-import { nextSeq, newSession } from '../session.js'
-import { loadActive, setActive, getSession, saveSession } from '../store.js'
+import { nextSeq, newSession } from '../session'
+import { loadActive, setActive, getSession, saveSession } from '../store'
 
 // Session + fork-window state: the foundational composable. Owns the header
 // inputs, the reactive `session` computed, fork detection + isolation, and

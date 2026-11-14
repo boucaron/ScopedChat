@@ -1,8 +1,24 @@
-export async function streamChat(endpoint, messages, onDelta, apiKey, extra = {}, signal) {
+import type { Msg } from './memory'
+import type { RequestExtra } from './types'
+
+/**
+ * Stream a chat completion: POST `/chat/completions`, parse the SSE stream,
+ * and call `onDelta(content)` for each assistant chunk. `extra` carries the
+ * optional server fields (model, reasoning flags, tools, ...).
+ */
+export async function streamChat(
+  endpoint: string,
+  messages: Msg[],
+  onDelta: (d: string) => void,
+  apiKey?: string,
+  extra: RequestExtra = {},
+  signal?: AbortSignal
+): Promise<void> {
   const res = await fetch(`${endpoint.replace(/\/$/, '')}/chat/completions`, {
     method: 'POST',
-    headers: Object.assign({ 'Content-Type': 'application/json' },
-      apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
+    // Build headers explicitly so `Authorization` stays `string` (not
+    // `string | undefined`) for the RequestInit type.
+    headers: { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
     // extra carries server-specific fields (model, reasoning flags, ...)
     body: JSON.stringify(Object.assign({ messages, stream: true }, extra)),
     // signal lets a newer reply abort an in-flight one (see App.vue reply)
@@ -14,7 +30,7 @@ export async function streamChat(endpoint, messages, onDelta, apiKey, extra = {}
     try { const parsed = JSON.parse(errText); detail = parsed?.error?.message || errText } catch { detail = errText }
     throw new Error(`HTTP ${res.status}${detail ? ': ' + detail : ''}`)
   }
-  const reader = res.body.getReader()
+  const reader = res.body!.getReader()
   const dec = new TextDecoder()
   let buf = ''
   while (true) {

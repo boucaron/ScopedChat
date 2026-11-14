@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { defineComponent } from 'vue'
 import { useSession } from '../composables/useSession'
-import { newSession } from '../session.js'
-import { saveSession, setActive } from '../store.js'
+import { newSession } from '../session'
+import { saveSession, setActive } from '../store'
 
 let _s = {}
 const mem = {

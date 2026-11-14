@@ -5,7 +5,7 @@ import App from '../App.vue'
 // Fork window mode is decided by the per-tab URL hash (#fork=1).
 beforeEach(() => { try { window.location.hash = '#fork=1' } catch {} })
 
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }),
 }))
 

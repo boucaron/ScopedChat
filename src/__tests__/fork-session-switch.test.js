@@ -9,7 +9,7 @@ beforeEach(() => {
 })
 
 const streamSpy = vi.hoisted(() => vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }))
-vi.mock('../llm.js', () => ({ streamChat: streamSpy }))
+vi.mock('../llm', () => ({ streamChat: streamSpy }))
 
 const _store = {}
 const mem = {

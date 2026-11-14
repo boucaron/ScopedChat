@@ -6,14 +6,14 @@ import App from '../App.vue'
 // browser case where a second edit/save happens while the first reply is still
 // loading (busy). Without reply()'s AbortController supersede, sendAll()'s old
 // `busy` guard would silently skip the second edit and it would never resend.
-vi.mock('../llm.js', () => ({
+vi.mock('../llm', () => ({
   streamChat: vi.fn((_ep, _msgs, onDelta, _key, _extra, signal) =>
     new Promise((resolve, reject) => {
       const t = setTimeout(() => { onDelta('reply'); resolve() }, 30)
       if (signal) signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) })
     }))
 }))
-import { streamChat } from '../llm.js'
+import { streamChat } from '../llm'
 
 let _store = {}
 const mem = {

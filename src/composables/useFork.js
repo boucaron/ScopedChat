@@ -1,5 +1,5 @@
-import { appendItem, hideItems } from '../session.js'
-import { newSession } from '../session.js'
+import { appendItem, hideItems } from '../session'
+import { newSession } from '../session'
 
 // Fork / remove-restore / fork-window navigation / New / Clear. Depends on
 // useSession's session + fork state and useEditing's clearEditing.
