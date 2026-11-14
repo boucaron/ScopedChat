@@ -1,27 +1,20 @@
 import { appendItem, hideItems } from '../session.js'
 import { newSession } from '../session.js'
 
-// Fork / remove-restore / fork-window navigation (back/forward) / New / Clear.
-// Depends on useSession's session + fork state + a few encapsulated helpers
-// (setForkActive / createForkSession / forkSessionList / forkIndex /
-// resetEphemeral) and on useEditing's clearEditing (a fork switch clears the
-// in-progress inline edit).
+// Fork / remove-restore / fork-window navigation / New / Clear. Depends on
+// useSession's session + fork state and useEditing's clearEditing.
 export function useFork({ session, forkMode, selected, setForkActive, createForkSession,
                           forkSessionList, forkIndex, resetEphemeral, clearEditing } = {}) {
   function fork(isSel) {
     const src = session.value
-    // Fork copies the whole session — hidden (removed-from-context, but still
-    // restorable) turns included alongside the visible ones — so nothing is lost
-    // across the branch. Hidden items stay hidden in the fork and are still
-    // excluded from its context via projection when it sends.
+    // Fork copies the whole session (hidden/restorable turns included) so nothing
+    // is lost across the branch; hidden stay hidden, excluded via projection.
     const items = src.items.filter(
       it => !isSel || selected.value.has(it.seq)
     ).map(it => ({ ...it }))
     if (isSel && !items.length) { alert('Select items first'); return }
-    // Fork ALWAYS opens a NEW window — even from within a fork window, so you can
-    // refork the same session. The one-time cross-tab payload shadows any persisted
-    // fork store on the child's onMounted, so a refork never resurrects the current
-    // in-window session as it did before (that in-window diverge was the bug).
+    // Fork ALWAYS opens a NEW window (so you can refork); the one-time cross-tab
+    // payload shadows any persisted store, so a refork never resurrects in-window.
     localStorage.setItem('fcp_fork_pending', JSON.stringify({ system: src.system, items }))
     window.open((window.location.origin || '') + '/#fork=1', '_blank')
   }
@@ -63,12 +56,11 @@ export function useFork({ session, forkMode, selected, setForkActive, createFork
   }
 
   function newNow() {
-    // In fork mode a new session is added to THIS window's isolated store and you
-    // switch to it — staying in-window is what gives the fork its back/forward
-    // stack. Otherwise "New" still opens a brand-new window, like the parent.
+    // In fork mode "New" adds a session to THIS window's store and switches to it
+    // (that's what drives the back/forward stack); otherwise it opens a new window.
     if (forkMode.value) {
-      // Switching away from a session that has content is easy to do by accident;
-      // the current one stays in the fork store (back/forward), but confirm first.
+      // Switching away from a session with content is easy to do by accident; the
+      // current one stays in the fork store, but confirm first.
       if (session.value.items.length && !window.confirm('Start a new empty session? The current one is kept (back/forward).')) return
       const s = createForkSession('')
       switchForkSession(s.id)

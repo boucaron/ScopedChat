@@ -92,12 +92,10 @@ export function useSession() {
     loadForkStore()
 
     if (location.hash.includes('fork=1')) {
-      // The child reads a one-time cross-tab payload the parent wrote to
-      // localStorage (sessionStorage isn't reliably handed to a window.open popup).
-      // PENDING wins over the persisted store: a pending payload is a NEW fork and
-      // must shadow the (possibly stale, shared) store; only a refresh (no pending)
-      // rehydrates the stored session. This ordering prevents a new fork from
-      // resurrecting an old session.
+      // Child reads a one-time cross-tab payload (localStorage, not sessionStorage,
+      // which isn't reliably handed to a window.open popup). PENDING wins over the
+      // persisted store: a pending payload is a NEW fork (shadow the store); only a
+      // refresh (no pending) rehydrates the stored session.
       const pending = localStorage.getItem('fcp_fork_pending')
       let s = null
       if (pending) {
