@@ -33,13 +33,18 @@ const fk = useFork({
   resetEphemeral: st.resetEphemeral, clearEditing: ed.resetEditing
 })
 
+// --- explicit public bindings (no magic spread) -----------------------------
+// Each name is pulled from exactly one composable, so there's no cross-composable
+// shadowing and every unqualified template binding is traceable. The template is
+// byte-identical to before.
 const {
   endpoint, msgInput, busy, activeId, keyInput, modelInput, forkMode,
-  session, onModelInput, onKeyInput, clearKey, clearModel, sel, toggle,
-  rpProgress, pingInput, useTools, toolsTime, toolsInfo, persistSetting, resetRequestSettings,
-  send, editingSeq, editDraft, modify, saveEdit, cancelEdit,
-  fork, remove, restore, prevForkSession, nextForkSession, newNow, clearSession
-} = { ...st, ...rt, ...sd, ...ed, ...fk }
+  session, onModelInput, onKeyInput, clearKey, clearModel, sel, toggle
+} = st
+const { rpProgress, pingInput, useTools, toolsTime, toolsInfo, persistSetting, resetRequestSettings } = rt
+const { send } = sd
+const { editingSeq, editDraft, modify, saveEdit, cancelEdit } = ed
+const { fork, remove, restore, prevForkSession, nextForkSession, newNow, clearSession } = fk
 
 // Store-layer import helper (kept here: it reads/writes the shared store, not a
 // feature concern that belongs in a composable).
