@@ -12,7 +12,6 @@ export function useSession() {
   const busy = ref(false)
   const activeId = ref(loadActive())
   const selected = ref(new Set())
-  const streamText = ref('')
   const keyInput = ref((localStorage.getItem('apiKey') || '').trim())
   const modelInput = ref((localStorage.getItem('model') || 'Tiel-Coder-35B-A3B-UD-IQ3_XXS').trim())
 
@@ -49,7 +48,7 @@ export function useSession() {
   function setForkActive(id) { forkActiveId = id; forkSig.value++ }
   function forkSessionList() { if (!forkStore) return []; return Object.values(forkStore) }
   function forkIndex() { return forkSessionList().findIndex(s => s.id === forkActiveId) }
-  function resetEphemeral() { selected.value = new Set(); streamText.value = '' }
+  function resetEphemeral() { selected.value = new Set() }
 
   // --- header / key / model inputs ------------------------------------------
   function onModelInput(e) {
@@ -153,7 +152,7 @@ export function useSession() {
   // On active-session switch, reset the ephemeral UI state (selected / streamed
   // text / system). The editing-state reset lives in useEditing (same watch).
   watch(activeId, () => {
-    selected.value = new Set(); streamText.value = ''; sysInput.value = session.value.system || ''
+    selected.value = new Set(); sysInput.value = session.value.system || ''
   })
   watch(() => session.value.system, v => sysInput.value = v || '')
   watch(sysInput, v => { session.value.system = v })
@@ -170,7 +169,7 @@ export function useSession() {
   }, { deep: true })
 
   return {
-    endpoint, sysInput, msgInput, busy, activeId, selected, streamText, keyInput, modelInput,
+    endpoint, sysInput, msgInput, busy, activeId, selected, keyInput, modelInput,
     forkMode, forkSig, session,
     ensure, onModelInput, onKeyInput, clearKey, clearModel,
     loadForkStore, saveForkStore, createForkSession,

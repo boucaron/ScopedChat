@@ -7,7 +7,7 @@ import { saveSession } from '../store.js'
 // supersedes the previous one (the LATEST edit wins instead of stacking replies).
 // Depends on useSession's session/payload/endpoint/keyInput/busy/msgInput and
 // useRequestSettings' requestExtra.
-export function useSend({ session, payload, requestExtra, endpoint, keyInput, busy, msgInput, streamText } = {}) {
+export function useSend({ session, payload, requestExtra, endpoint, keyInput, busy, msgInput } = {}) {
   // One in-flight reply at a time...
   let activeController = null
   // Unique id per reply slot (for identity-safe drop after reactive wrapping).
@@ -32,7 +32,7 @@ export function useSend({ session, payload, requestExtra, endpoint, keyInput, bu
     if (activeController) activeController.abort()
     const controller = new AbortController()
     activeController = controller
-    busy.value = true; streamText.value = ''
+    busy.value = true
     // Preserve the order the caller already laid out. saveEdit puts the edited
     // turn at the END of the items (after the now-hidden tail it replaced), so we
     // only append a fresh reply slot here: that keeps the edited entry the last
@@ -54,7 +54,7 @@ export function useSend({ session, payload, requestExtra, endpoint, keyInput, bu
     let superseded = false
     try {
       live.state = 'receiving'
-      await streamChat(endpoint.value, payload.value.messages, d => { live.content += d; streamText.value = live.content }, keyInput.value, requestExtra(), controller.signal)
+      await streamChat(endpoint.value, payload.value.messages, d => { live.content += d }, keyInput.value, requestExtra(), controller.signal)
       if (!live.content) live.content = '(empty response)'
     } catch (e) {
       // Aborted because a newer reply superseded us -> drop the orphan slot.

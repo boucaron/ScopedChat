@@ -31,7 +31,6 @@ const mkDeps = () => {
   keyInput: ref('K'),
   busy: ref(false),
   msgInput: ref(''),
-  streamText: ref(''),
   }
 }
 
