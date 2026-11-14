@@ -1,7 +1,6 @@
 import { ref, computed, watch, onMounted, reactive } from 'vue'
-import { nextSeq, newSession, projection } from '../session.js'
-import { buildMessages } from '../memory.js'
-import { loadActive, setActive, getSession, saveSession, listSessions } from '../store.js'
+import { nextSeq, newSession } from '../session.js'
+import { loadActive, setActive, getSession, saveSession } from '../store.js'
 
 // Session + fork-window state: the foundational composable. Owns the header
 // inputs (endpoint / key / model / system), the reactive `session` computed,
@@ -78,7 +77,6 @@ export function useSession() {
     localStorage.removeItem('model')
   }
 
-  const sessions = computed(() => listSessions())
   const session = computed(() => {
     // Read `forkSig` so switching the active fork session (forkActiveId, a plain
     // let that reactivity can't see) forces this computed to re-run. See
@@ -89,8 +87,6 @@ export function useSession() {
     }
     return reactive(getSession(activeId.value) || newSession())
   })
-  const proj = computed(() => projection(session.value.items))
-
   // item selection helpers (template bindings).
   function sel(seq) { return selected.value.has(seq) }
   function toggle(seq) { selected.value.has(seq) ? selected.value.delete(seq) : selected.value.add(seq) }
@@ -175,7 +171,7 @@ export function useSession() {
 
   return {
     endpoint, sysInput, msgInput, busy, activeId, selected, streamText, keyInput, modelInput,
-    forkMode, forkSig, sessions, session, proj,
+    forkMode, forkSig, session,
     ensure, onModelInput, onKeyInput, clearKey, clearModel,
     loadForkStore, saveForkStore, createForkSession,
     forkSessionList, forkIndex, setForkActive, resetEphemeral,
