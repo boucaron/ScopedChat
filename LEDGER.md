@@ -124,16 +124,27 @@ covered by mounted component tests.
 
 ## What remains
 
-- **`npm audit` is not clean** — 13 dev-only tooling vulns (none in runtime
-  `vue`). Two clusters, neither actioned yet:
-  - **Cluster A (moderate, safe fix):** `@vue/test-utils` → `js-beautify` →
-    `glob`/`editorconfig`, and `vue-tsc` → `minimatch`. Clear with an `overrides`
-    block in package.json — zero breakage. **Pending decision.**
-  - **Cluster B (incl. 1 critical):** `tinypool` prototype-pollution **RCE**,
-    `@vitest/mocker` path-traversal/injection, `esbuild` dev-server amplification,
-    all under `vitest`/`vite`. Only clears via major bumps (`vitest` 2→5,
-    `vite` 5→8, `vue-tsc` 3.x) — breaking, needs full re-verify. Left as-is;
-    low real-world risk on a local-only dev server. **Pending decision.**
+- **`npm audit`: CLEAN (0 vulnerabilities).** Both clusters applied and
+  re-verified; only dev-only tooling touched — runtime `vue` 3.5.45 unchanged:
+  - **Cluster A — APPLIED (verified).** `overrides` in `package.json`: `glob`
+    → `14.0.2`, `minimatch` → `11.0.1` (editorconfig + @vue/language-core get the
+    patched minimatch transitively). Dependents declare ranges outside the fixes
+    (`js-beautify` glob `^13`, `editorconfig` minimatch `~10.2`) — verified, not
+    assumed: typecheck/test/build all green. Still active: @vue/test-utils →
+    js-beautify → glob still resolves 14.0.2 / minimatch 11.0.1.
+  - **Cluster B — APPLIED (verified).** Bumped devDeps `vite` 5→`8.3.8`,
+    `vitest` 2→`5.1.0`, `vue-tsc` 2→`3.3.14`, plus `@vitejs/plugin-vue` 5→`6.0.11`
+    (needed — plugin-vue 6.x is the line that supports vite 8). Cost was the
+    breaking-change re-verify, now done. Why it clears cleanly:
+    - **esbuild**: vite 8 dropped esbuild entirely (uses rolldown ~1.2.18); the
+      dev-server amplification advisory is moot — no esbuild to pull. (Peer
+      `esbuild ^0.27/0.28` is opt-in; not installed.)
+    - **tinypool RCE** + **@vitest/mocker**: resolved by vitest 5.1.0
+      (`@vitest/mocker` 5.1.0, patched tinypool).
+    - Re-verified: `typecheck` clean (vue-tsc 3.3.14), `test` 54/54 (vitest
+      5.1.0), `build` clean (vite 8.3.8). Environment supported it: node
+      `v26.12.1` satisfies vite 8 (`>=22.12`) and vitest 5 (`>=26.0.0`); vitest
+      5 needs `@types/node >=22` (have `^22.20.5`).
 
 ---
 
@@ -153,6 +164,8 @@ covered by mounted component tests.
 ## How to continue
 
 1. Read this ledger and `src/App.vue`.
+   - `npm audit` is now **clean (0 vulnerabilities)**; both clusters done.
+     Nothing pending there.
 2. `npm install` (if not present), `npm run dev`.
 3. Set the endpoint, enter the API key and model (`Tiel-Coder-35B-A3B-UD-IQ3_XXS`).
 4. Send a test message; open DevTools → Network, inspect the
