@@ -30,7 +30,9 @@ export async function streamChat(
     try { const parsed = JSON.parse(errText); detail = parsed?.error?.message || errText } catch { detail = errText }
     throw new Error(`HTTP ${res.status}${detail ? ': ' + detail : ''}`)
   }
-  const reader = res.body!.getReader()
+  // `res.body` is nullable by the DOM types; fail closed rather than assert.
+  if (!res.body) throw new Error('Response has no body')
+  const reader = res.body.getReader()
   const dec = new TextDecoder()
   let buf = ''
   while (true) {
@@ -44,7 +46,10 @@ export async function streamChat(
       if (!line.startsWith('data:')) continue
       const payload = line.slice(5).trim()
       if (payload === '[DONE]') return
-      try { const d = JSON.parse(payload).choices?.[0]?.delta?.content; if (d) onDelta(d) } catch {}
+      // A streaming chunk: `JSON.parse` yields `any`; narrow it to the shape we read.
+      try { const chunk = JSON.parse(payload) as { choices?: Array<{ delta?: { content?: string } }> }
+        const d = chunk.choices?.[0]?.delta?.content
+        if (d) onDelta(d) } catch {}
     }
   }
 }
