@@ -14,9 +14,12 @@ original conversation. Keep it concise: state + what's next, not a commit diary.
 - **Run:** `npm run dev` (Vite dev server). **Build:** `npm run build`.
   **Preview:** `npm run preview`. **Test:** `npm test` (vitest, jsdom).
 - **State:** POC, kept deliberately small. All work committed on `main`;
-  `npm test` green (12 files / 44 tests), `npm run build` clean (29 modules).
-  **TypeScript conversion is COMPLETE** (Phases 0–5): source, composables, SFCs,
+  `npm test` green (14 files / 54 tests), `npm run build` clean (29 modules).
+  **TypeScript conversion is COMPLETE** (Phases 0–6): source, composables, SFCs,
   configs, and tests are all `.ts`; `npm run typecheck` (vue-tsc) is clean.
+  **Phase 6 hardening** applied: `useSend` now surfaces a failed stream as
+  `state='error'` (previously the settle-block overwrote it with `'complete'`),
+  and `llm.ts`'s SSE parsing is fully typed.
 
 ## Files
 
@@ -99,7 +102,8 @@ complete with **no behavior change**:
   and hides the following turns from context (restorable via Restore); a newer
   edit/save aborts and supersedes any in-flight reply (latest wins); forked
   windows are isolated from the parent's shared store and can step back/forward.
-- **Tests:** 12 files / 44 tests, all green.
+- **Tests:** 14 files / 54 tests, all green (added `buildMessages`, `store`, and
+  `useSend` error-path unit tests in the hardening phase).
 
 **Open concern (not a code bug):** the remaining end-to-end verification — full
 Modify→edit→Save and Fork-window-refresh + Modify/Send flows in a **real

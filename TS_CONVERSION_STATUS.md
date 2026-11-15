@@ -33,10 +33,18 @@ Source of truth for resuming the work in PLAN_TYPESCRIPT.md. Keep this file in s
 - **Phase 5** (final, this commit): `npm run typecheck` → 0, `npm test` → 44/44
   (12 files), `npm run build` → 29 modules. Status file is this one; `LEDGER.md`
   reconciled.
+- **Phase 6** (harden, this commit): closed the last quality gaps. `llm.ts`
+  typed the SSE stream (`res.body!` → runtime guard + typed SSE chunk). The
+  `useSend` `finally` was clobbering an error slot's `state='error'` with
+  `'complete'` — now it only settles to `'complete'` when not already `'error'`,
+  so a failed stream is surfaced. Added unit tests: `buildMessages` (the shared
+  message-builder contract both `App.vue` payload and the request body rely on),
+  `store` (save/list/active/import round-trip), and a `useSend` error-path test
+  (aborted stream → `state='error'`, `busy` cleared).
 
 ## Verified green (final)
 
-`npm run typecheck` exit 0 · `npm test` 44/44 (12 files) · `npm run build` 29 modules.
+`npm run typecheck` exit 0 · `npm test` 54/54 (14 files) · `npm run build` 29 modules.
 
 ## Phase 4 test/type fixes (recorded for reference)
 
