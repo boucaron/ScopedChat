@@ -1,34 +1,35 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, reactive } from 'vue'
+import type { UseForkDeps } from '../composables/useFork'
 import { useFork } from '../composables/useFork'
 
-let _s = {}
+let _s: Record<string, string> = {}
 const mem = {
-  getItem: (k) => k in _s ? _s[k] : null,
-  setItem: (k, v) => { _s[k] = String(v) },
-  removeItem: (k) => { delete _s[k] },
+  getItem: (k: string) => k in _s ? _s[k] : null,
+  setItem: (k: string, v: unknown) => { _s[k] = String(v) },
+  removeItem: (k: string) => { delete _s[k] },
   clear: () => { _s = {} },
 }
 Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true })
 
-const deps = () => ({
+const deps = (): UseForkDeps => ({
   session: ref(reactive({ id: 's1', items: [{ seq: 1, role: 'user', content: 'a', hidden: false }], system: 'sys' })),
   forkMode: ref(false),
-  selected: ref(new Set()),
+  selected: ref(new Set<number>()),
   setForkActive: vi.fn(),
   createForkSession: vi.fn(() => ({ id: 'new', items: [], system: '' })),
-  forkSessionList: () => [{ id: 'a' }, { id: 'b' }],
+  forkSessionList: () => [{ id: 'a', parent_id: null, system: '' }, { id: 'b', parent_id: null, system: '' }],
   forkIndex: () => 0,
   resetEphemeral: vi.fn(),
   clearEditing: vi.fn(),
-})
+}) as unknown as UseForkDeps
 
 describe('useFork', () => {
   beforeEach(() => { _s = {} })
 
   it('fork(false) opens a new window and writes a one-time pending payload', () => {
-    const open = vi.fn(() => ({}))
-    window.open = open
+    const open = vi.fn((_url: string) => ({}))
+    window.open = open as unknown as typeof window.open
     const d = deps()
     const fk = useFork(d)
     fk.fork(false)
@@ -41,13 +42,13 @@ describe('useFork', () => {
   })
 
   it('fork(true) with an empty selection alerts and does not open a window', () => {
-    const open = vi.fn(() => ({}))
-    window.open = open
+    const open = vi.fn((_url: string) => ({}))
+    window.open = open as unknown as typeof window.open
     const alertSpy = vi.fn()
     const origAlert = globalThis.alert
     globalThis.alert = alertSpy
     const d = deps()
-    d.selected.value = new Set()          // nothing selected
+    d.selected.value = new Set<number>()          // nothing selected
     const fk = useFork(d)
     fk.fork(true)
     expect(alertSpy).toHaveBeenCalledWith('Select items first')
@@ -85,14 +86,14 @@ describe('useFork', () => {
 
   it('prevForkSession()/nextForkSession() step cyclically', () => {
     let cur = 0
-    const setForkActive = vi.fn((id) => { cur = id === 'a' ? 0 : 1 })
+    const setForkActive = vi.fn((id: string) => { cur = id === 'a' ? 0 : 1 })
     const d = {
       session: ref(reactive({ id: 's1', items: [], system: 'sys' })),
-      forkMode: ref(true), selected: ref(new Set()),
+      forkMode: ref(true), selected: ref(new Set<number>()),
       setForkActive, createForkSession: vi.fn(),
-      forkSessionList: () => [{ id: 'a' }, { id: 'b' }],
+      forkSessionList: () => [{ id: 'a', parent_id: null, system: '' }, { id: 'b', parent_id: null, system: '' }],
       forkIndex: () => cur, resetEphemeral: vi.fn(), clearEditing: vi.fn(),
-    }
+    } as unknown as UseForkDeps
     const fk = useFork(d)
     fk.nextForkSession()             // from index 0 -> 1 ('b')
     expect(d.setForkActive).toHaveBeenCalledWith('b')
@@ -129,8 +130,8 @@ describe('useFork', () => {
   })
 
   it('newNow() outside fork mode opens a brand-new window', () => {
-    const open = vi.fn(() => ({}))
-    window.open = open
+    const open = vi.fn((_url: string) => ({}))
+    window.open = open as unknown as typeof window.open
     const d = deps()
     d.forkMode.value = false
     const fk = useFork(d)

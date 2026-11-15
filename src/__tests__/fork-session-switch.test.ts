@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import type { Msg } from '../memory'
 import App from '../App.vue'
 
 // Fork window mode is decided by the per-tab URL hash (#fork=1). jsdom lets us
@@ -8,16 +9,19 @@ beforeEach(() => {
   try { window.location.hash = '#fork=1' } catch {}
 })
 
-const streamSpy = vi.hoisted(() => vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }))
-vi.mock('../llm', () => ({ streamChat: streamSpy }))
+vi.mock('../llm', () => ({
+  streamChat: vi.fn(async (_ep: string, _msgs: Msg[], onDelta: (d: string) => void) => { onDelta('reply') }),
+}))
+import { streamChat } from '../llm'
+const streamSpy = vi.mocked(streamChat)
 
-const _store = {}
+let _store: Record<string, string> = {}
 const mem = {
-  getItem: (k) => k in _store ? _store[k] : null,
-  setItem: (k, v) => { _store[k] = String(v) },
-  removeItem: (k) => { delete _store[k] },
+  getItem: (k: string) => k in _store ? _store[k] : null,
+  setItem: (k: string, v: unknown) => { _store[k] = String(v) },
+  removeItem: (k: string) => { delete _store[k] },
   clear: () => { _store = {} },
-  key: (i) => Object.keys(_store)[i] || null,
+  key: (i: number) => Object.keys(_store)[i] || null,
   length: 0,
 }
 Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true })
@@ -27,13 +31,17 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve() }
 // role + content. We key on the content text to track what the active session shows.
 // mount() reformats inline styles (e.g. "border:1px solid #eee" -> "border: 1px
 // solid rgb(238, 238, 238)"), so match on the shared substring.
-const items = (w) =>
-  w.findAll('[style*="border-radius: 6px"]').map((d) => d.element.textContent.trim())
+const items = (w: TestW) =>
+  w.findAll('[style*="border-radius: 6px"]').map((d: any) => d.element.textContent.trim())
+interface TestW {
+  find(sel: string): any
+  findAll(sel: string): any[]
+}
 // Match by aria-label, else by exact rendered text (New/Clear/Fork have neither).
-const click = async (w, label) => {
+const click = async (w: TestW, label: string) => {
   const buttons = [...w.findAll('button')]
-  const node = buttons.find((b) => b.element.getAttribute('aria-label') === label)
-    || buttons.find((b) => b.element.textContent.trim() === label)
+  const node = buttons.find((b: any) => b.element.getAttribute('aria-label') === label)
+    || buttons.find((b: any) => b.element.textContent.trim() === label)
   await node.trigger('click')
   await flush()
 }
@@ -89,7 +97,7 @@ describe('Fork window session switching (back/forward)', () => {
     await flush()
     expect(items(w).join('|')).toContain('source message')
     // ...and a fresh one-time payload was written for the (new) window to consume.
-    const pending = JSON.parse(localStorage.getItem('fcp_fork_pending'))
-    expect(pending.items.map(x => x.content)).toContain('source message')
+    const pending = JSON.parse(localStorage.getItem('fcp_fork_pending') as string) as { items: Array<{ content: string }> }
+    expect(pending.items.map((x) => x.content)).toContain('source message')
   })
 })

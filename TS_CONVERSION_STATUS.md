@@ -1,4 +1,4 @@
-# TypeScript Conversion — Status (as of Phase 4)
+# TypeScript Conversion — Status (COMPLETE)
 
 Source of truth for resuming the work in PLAN_TYPESCRIPT.md. Keep this file in sync.
 
@@ -20,34 +20,58 @@ Source of truth for resuming the work in PLAN_TYPESCRIPT.md. Keep this file in s
   bump trick. strict fixes: `import.meta.env` cast, `String(forkActiveId)` for
   `setItem` null-coercion, `catch e` → string via `instanceof Error`, capture
   `editHiddenSeqs` into a local before the `.map` closure.
-
-Verified green after Phase 2: `npm run typecheck` exit 0, `npm test` 44/44,
-`npm run build` (23 modules).
-
-## Done in source but NOT yet committed / not in a phase commit
-
-- None currently. All of the above is committed and the working tree is clean.
-
-- **Phase 3** (done, `34237d8`): `.vue` files → `<script lang="ts">`, typed
+- **Phase 3** (`34237d8`): `.vue` files → `<script lang="ts">`, typed
   props/emit: `App.vue`, `Header.vue`, `ControlsRow.vue`, `ChatList.vue`,
   `Composer.vue`, `ForkNav.vue`.
+- **Phase 4** (this commit): configs + tests to `.ts`.
+  `vite.config.js` → `vite.config.ts` (`defineConfig` + `import vue from
+  '@vitejs/plugin-vue'`), `vitest.config.js` → `vitest.config.ts`
+  (`defineConfig` from `vitest/config`, **add `import vue from
+  '@vitejs/plugin-vue'`** — the old inline `vue()` was unbound and made vitest
+  crash with `vue is not defined` on startup). All 12 `src/__tests__/*.test.js`
+  → `.test.ts` with the strict-mode type fixes below.
+- **Phase 5** (final, this commit): `npm run typecheck` → 0, `npm test` → 44/44
+  (12 files), `npm run build` → 29 modules. Status file is this one; `LEDGER.md`
+  reconciled.
 
-## Remaining
+## Verified green (final)
 
-- **Phase 4** — configs + tests to `.ts`:
-  `vite.config.js` → `vite.config.ts`, `vitest.config.js` → `vitest.config.ts`,
-  and convert all 12 `src/__tests__/*.test.js` → `.test.ts`.
-  Gotchas: root config files are outside tsconfig `include` (`src/**`) so
-  `vue-tsc` won't typecheck them (Vite transpiles them via esbuild); the 12
-  `.test.ts` files ARE inside `src/**` and WILL be strictly typechecked, so they
-  must pass strict mode — notably `w.vm` / `w.vm.session` / `w.vm.activeId` needs
-  a typed cast (see below), and composable dep objects must satisfy the
-  `UseXxxDeps` interfaces (or be cast).
-- **Phase 5** — final: `npm run typecheck` (0), `npm test` (44/44),
-  `npm run build` (29 modules) all green; `TS_CONVERSION_STATUS.md` is this file;
-  reconcile `LEDGER.md` with the TS changes.
+`npm run typecheck` exit 0 · `npm test` 44/44 (12 files) · `npm run build` 29 modules.
 
-## Key gotchas learned (apply to remaining phases)
+## Phase 4 test/type fixes (recorded for reference)
+
+- Root config files (`vite.*.ts`, `vitest.*.ts`) are outside tsconfig `include`
+  (`src/**`) so `vue-tsc` does NOT typecheck them — Vite/Vitest transpile them via
+  esbuild. The 12 `.test.ts` files ARE inside `src/**` and are strictly
+  typechecked, so they must pass strict mode.
+- `w.vm` / `w.vm.session` / `w.vm.activeId` cast to a local typed shape
+  (`w.vm as unknown as AppVm`); `TestW` structural wrapper type carries find /
+  findAll / vm for the App.vue tests.
+- Composable dep objects cast to their `UseXxxDeps` (useSend/useEditing/
+  useFork) since hand-built objects omit `parent_id` etc.
+- `session = ref(reactive({ id, items: [], system }))` empty-items literal infers
+  as `never[]`; cast the local ref to `Ref<Session>` (`as unknown as Ref<Session>`)
+  and import `Ref` from `vue` + `Session` from `../types`.
+- `vi.mock` factory callbacks typed (`_ep: string, _msgs: Msg[], onDelta`,
+  `key/extra, signal: AbortSignal | undefined`); `new Promise<void>(...)` (the
+  TS2794 "did you forget void" needs the explicit type arg).
+- `let respond`/`RespondFn` typed for the controllable SSE mock; `vi.mocked(
+  streamChat)` used wherever `.mock`/`.mockClear` is touched (the plain import is
+  typed as the real fn, so `.mock` is missing without it).
+- `localStorage.getItem(...)` → `JSON.parse(... as string)` (getItem is
+  `string | null`); `.find(...)!` where the result is read; `.tools!` /
+  `.model` non-null where a required-but-optionally-present field is read.
+- `beforeEach` added to the imports of files that use it.
+- `fork-session-switch.test.ts`: the original used `const streamSpy = vi.mocked(
+  vi.hoisted(...))` then `vi.mock('../llm', () => ({ streamChat: streamSpy }))`.
+  `vi.mock` is **hoisted to the top of the file**, so its factory captured the
+  `const streamSpy` from its temporal dead zone → `ReferenceError: Cannot access
+  'streamSpy' before initialization` (only surfaced once the config started
+  letting vitest run). Fixed by inlining the `vi.fn` in the factory and
+  `vi.mocked(streamChat)` after an `import { streamChat } from '../llm'`, the same
+  pattern that works in `useSend.test.ts`.
+
+## Key gotchas learned (apply to future work)
 
 - Vite/Vitest runtime does NOT resolve `.js` → `.ts`; use extensionless specifiers
   in imports (`from '../session'`) so both vue-tsc and Vite resolve them.
@@ -57,11 +81,15 @@ Verified green after Phase 2: `npm run typecheck` exit 0, `npm test` 44/44,
 - TS does not narrow inside arrow closures, so capture a possibly-null variable in a
   local before mapping/filtering over it.
 - `Ref`/`ComputedRef` are Vue types, not exported from `../types` — import them from `vue`.
+- Config files must import their plugin (`@vitejs/plugin-vue`) before referencing
+  it; an unbound `vue()` in `vitest.config.ts` makes vitest crash at startup.
 
-- **Phase 3 gotcha — vue-tsc does NOT unwrap `Ref` props in child templates, but it
-  DOES unwrap setup-local refs.** A child prop typed `Ref<T>` makes vue-tsc complain
-  on template reads (`:checked="rpProgress"` etc.), yet the *runtime* auto-unwraps it,
-  so adding `.value` to satisfy vue-tsc breaks the runtime. The consistent choice was
+## Phase 3 gotcha (recap)
+
+- vue-tsc does NOT unwrap `Ref` props in child templates, but it DOES unwrap
+  setup-local refs. A child prop typed `Ref<T>` makes vue-tsc complain on template
+  reads (`:checked="rpProgress"` etc.), yet the *runtime* auto-unwraps it, so
+  adding `.value` to satisfy vue-tsc breaks the runtime. The consistent choice was
   to type child props as the **raw value types** (`string`/`boolean`/`Session`/…)
   and keep the parent bindings passing the setup-local refs as-is (vue-tsc unwraps
   those for both reads and writes — mirroring the original untyped-but-clean App.vue).

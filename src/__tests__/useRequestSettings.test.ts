@@ -1,17 +1,17 @@
 import { describe, it, expect, beforeEach } from 'vitest'
-import { ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import { useRequestSettings } from '../composables/useRequestSettings'
 
-let _s = {}
+let _s: Record<string, string> = {}
 const mem = {
-  getItem: (k) => k in _s ? _s[k] : null,
-  setItem: (k, v) => { _s[k] = String(v) },
-  removeItem: (k) => { delete _s[k] },
+  getItem: (k: string) => k in _s ? _s[k] : null,
+  setItem: (k: string, v: unknown) => { _s[k] = String(v) },
+  removeItem: (k: string) => { delete _s[k] },
   clear: () => { _s = {} },
 }
 Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true })
 
-const mk = (modelInput = ref('Tiel-Coder-35B-A3B-UD-IQ3_XXS')) => useRequestSettings({ modelInput })
+const mk = (modelInput: Ref<string> = ref('Tiel-Coder-35B-A3B-UD-IQ3_XXS')) => useRequestSettings({ modelInput })
 
 describe('useRequestSettings', () => {
   beforeEach(() => { _s = {} })
@@ -27,7 +27,7 @@ describe('useRequestSettings', () => {
     // defaults mirror the reference-client body
     expect(extra.return_progress).toBe(true)
     expect(extra.sse_ping_interval).toBe(1)
-    expect(extra.tools.map(t => t.function.name).sort()).toEqual(['get_datetime', 'get_info'])
+    expect(extra.tools!.map(t => t.function.name).sort()).toEqual(['get_datetime', 'get_info'])
   })
 
   it('honours the toggles: drop return_progress / tools, custom ping', () => {
@@ -47,7 +47,7 @@ describe('useRequestSettings', () => {
     _s['fcp_tool_info'] = 'false'
     const { requestExtra } = mk()
     const extra = requestExtra()
-    expect(extra.tools.map(t => t.function.name)).toEqual(['get_datetime'])
+    expect(extra.tools!.map(t => t.function.name)).toEqual(['get_datetime'])
   })
 
   it('persistSetting stores a truthy value and removes on falsy', () => {
@@ -65,7 +65,8 @@ describe('useRequestSettings', () => {
     s.toolsTime.value = false
     s.toolsInfo.value = false
     s.pingInput.value = '9'
-    for (const k of ['fcp_return_progress', 'fcp_use_tools', 'fcp_tool_time', 'fcp_tool_info', 'fcp_sse_ping_interval']) localStorage.setItem(k, 'false')
+    for (const k of ['fcp_return_progress', 'fcp_use_tools', 'fcp_tool_time',
+                     'fcp_tool_info', 'fcp_sse_ping_interval']) localStorage.setItem(k, 'false')
     s.resetRequestSettings()
     expect(s.rpProgress.value).toBe(true)
     expect(s.useTools.value).toBe(true)

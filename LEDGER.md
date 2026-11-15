@@ -14,28 +14,37 @@ original conversation. Keep it concise: state + what's next, not a commit diary.
 - **Run:** `npm run dev` (Vite dev server). **Build:** `npm run build`.
   **Preview:** `npm run preview`. **Test:** `npm test` (vitest, jsdom).
 - **State:** POC, kept deliberately small. All work committed on `main`;
-  `npm test` green (12 files / 44 tests), `npm run build` clean.
+  `npm test` green (12 files / 44 tests), `npm run build` clean (29 modules).
+  **TypeScript conversion is COMPLETE** (Phases 0–5): source, composables, SFCs,
+  configs, and tests are all `.ts`; `npm run typecheck` (vue-tsc) is clean.
 
 ## Files
 
-- `src/main.js` — app bootstrap.
-- `src/session.js` — immutable-ish helpers: `nextSeq`, `appendItem`, `hideItems`,
-  `projection`, `uid`, `newSession`.
-- `src/memory.js` — `buildMessages(session)` maps a session to the chat messages
-  sent to the model (system + projected user/assistant turns; empty content dropped).
-- `src/llm.js` — `streamChat(...)` — SSE streaming fetch to `<endpoint>/chat/completions`.
-- `src/store.js` — localStorage-backed persistence for sessions (`fcp_sessions`)
+- `src/main.ts` — app bootstrap.
+- `src/session.ts` — immutable-ish helpers: `nextSeq`, `appendItem`, `hideItems`,
+  `projection`, `uid`, `newSession`. Typed signatures (pure fns).
+- `src/memory.ts` — shared `Msg` type + `buildMessages(session)` maps a session to
+  the chat messages sent to the model (system + projected user/assistant turns;
+  empty content dropped).
+- `src/llm.ts` — `streamChat(...)` — SSE streaming fetch to `<endpoint>/chat/completions`.
+- `src/store.ts` — localStorage-backed persistence for sessions (`fcp_sessions`)
   and active id (`fcp_active`); import/export helpers.
+- `src/types.ts` — shared domain model imported across modules
+  (`MsgRole`, `Msg`, `ReplyState`, `SessionItem`, `Session`, `ForkPayload`,
+  `RequestExtra`, `ToolDef`).
 - `src/App.vue` — composition root: wires the composables together and owns the
-  store-layer import helper. Template is composed of child SFCs.
-- `src/composables/useSession.js` — session + fork-window state, header inputs,
-  persistence, fork isolation.
-- `src/composables/useRequestSettings.js` — request toggles + `requestExtra()` payload builder.
-- `src/composables/useSend.js` — send / streaming reply with a single in-flight
+  store-layer import helper. `<script lang="ts">`; template composed of child SFCs.
+- `src/composables/useSession.ts` — session + fork-window state, header inputs,
+  persistence, fork isolation. Typed `UseSessionDeps` / `UseSessionReturn`.
+- `src/composables/useRequestSettings.ts` — request toggles + `requestExtra()` payload builder.
+- `src/composables/useSend.ts` — send / streaming reply with a single in-flight
   `AbortController` (latest edit wins).
-- `src/composables/useEditing.js` — inline modify / save-edit / cancel-edit lifecycle.
-- `src/composables/useFork.js` — fork / remove-restore / fork-window back-and-forward / New / Clear.
-- `src/components/` — `Header`, `ControlsRow`, `ChatList`, `Composer`, `ForkNav` (presentational SFCs).
+- `src/composables/useEditing.ts` — inline modify / save-edit / cancel-edit lifecycle.
+- `src/composables/useFork.ts` — fork / remove-restore / fork-window back-and-forward / New / Clear.
+- `src/components/*.vue` — `Header`, `ControlsRow`, `ChatList`, `Composer`, `ForkNav`
+  (presentational SFCs, all `<script lang="ts">` with typed props/emit).
+- Configs converted to TS: `vite.config.ts`, `vitest.config.ts` (root files are
+  outside tsconfig `include`, transpiled by esbuild, not checked by vue-tsc).
 
 ## Runtime config (server-side, NOT in this repo)
 

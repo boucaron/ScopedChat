@@ -1,5 +1,7 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
+import type { Msg } from '../memory'
+import type { MsgRole, ReplyState } from '../types'
 import App from '../App.vue'
 
 // The fork window reads the one-time payload the parent writes to a shared
@@ -7,22 +9,30 @@ import App from '../App.vue'
 // fork payload — after any prior fork window (or a refresh) the store is already
 // populated, and the old branch returned that stale session instead of the new
 // fork's content, so new fork windows came up empty of forked items.
-const streamSpy = vi.hoisted(() => vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }))
+const streamSpy = vi.hoisted(() => vi.fn(async (_ep: string, _msgs: Msg[], onDelta: (d: string) => void) => { onDelta('reply') }))
 vi.mock('../llm', () => ({ streamChat: streamSpy }))
 
-let _store = {}
+interface AppVm {
+  activeId: string | null
+}
+interface TestW {
+  find(sel: string): any
+  findAll(sel: string): any[]
+}
+
+let _store: Record<string, string> = {}
 const mem = {
-  getItem: (k) => k in _store ? _store[k] : null,
-  setItem: (k, v) => { _store[k] = String(v) },
-  removeItem: (k) => { delete _store[k] },
+  getItem: (k: string) => k in _store ? _store[k] : null,
+  setItem: (k: string, v: unknown) => { _store[k] = String(v) },
+  removeItem: (k: string) => { delete _store[k] },
   clear: () => { _store = {} },
-  key: (i) => Object.keys(_store)[i] || null,
+  key: (i: number) => Object.keys(_store)[i] || null,
   length: 0,
 }
 Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true })
 
-const itemsList = (w) => w.findAll('[style*="border-radius: 6px"]').map((d) => d.element.textContent.trim())
-const mountForkWindow = async (hash) => {
+const itemsList = (w: TestW) => w.findAll('[style*="border-radius: 6px"]').map((d: any) => d.element.textContent.trim())
+const mountForkWindow = async (hash: string) => {
   try { window.location.hash = hash } catch {}
   const w = mount(App)
   await Promise.resolve(); await Promise.resolve()
@@ -60,6 +70,6 @@ describe('Fork payload transfer (shared fork store must not shadow a new fork)',
     const w = await mountForkWindow('#fork=1')
     // The persisted fork session survives the refresh.
     expect(itemsList(w).join('|')).toContain('userREFRESHED')
-    expect(w.vm.activeId).toBe('s_ref')
+    expect((w.vm as unknown as AppVm).activeId).toBe('s_ref')
   })
 })

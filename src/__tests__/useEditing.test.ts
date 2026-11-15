@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { ref, reactive } from 'vue'
+import { ref, reactive, type Ref } from 'vue'
+import type { Session, SessionItem } from '../types'
 import { useEditing } from '../composables/useEditing'
+import type { UseEditingDeps } from '../composables/useEditing'
 
-const mkSession = (items, system = 'sys') => ref(reactive({ id: 's1', items, system }))
+const mkSession = (items: SessionItem[], system = 'sys'): Ref<Session> =>
+  ref(reactive({ id: 's1', items, system })) as Ref<Session>
 
 describe('useEditing', () => {
   it('modify() arms inline editing on the matched user turn', () => {
@@ -10,7 +13,7 @@ describe('useEditing', () => {
       { seq: 1, role: 'user', content: 'hi', hidden: false },
       { seq: 2, role: 'assistant', content: 'yo', hidden: false },
     ])
-    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() } as unknown as UseEditingDeps)
     e.modify(1)
     expect(e.editingSeq.value).toBe(1)
     expect(e.editDraft.value).toBe('hi')
@@ -18,7 +21,7 @@ describe('useEditing', () => {
 
   it('modify() with an unknown seq is a no-op', () => {
     const session = mkSession([{ seq: 1, role: 'user', content: 'hi', hidden: false }])
-    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() } as unknown as UseEditingDeps)
     e.modify(99)
     expect(e.editingSeq.value).toBe(null)
   })
@@ -29,7 +32,7 @@ describe('useEditing', () => {
       { seq: 2, role: 'assistant', content: 'yo', hidden: false },
     ])
     const sendAll = vi.fn()
-    const e = useEditing({ session, activeId: ref('s1'), sendAll })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll } as unknown as UseEditingDeps)
     e.modify(1)
     e.editDraft.value = 'edited'
     e.saveEdit(session.value.items[0])
@@ -43,7 +46,7 @@ describe('useEditing', () => {
   it('saveEdit() with unchanged text is a no-op (no sendAll)', () => {
     const session = mkSession([{ seq: 1, role: 'user', content: 'hi', hidden: false }])
     const sendAll = vi.fn()
-    const e = useEditing({ session, activeId: ref('s1'), sendAll })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll } as unknown as UseEditingDeps)
     e.modify(1)                       // editDraft = 'hi'
     e.saveEdit(session.value.items[0]) // unchanged
     expect(sendAll).not.toHaveBeenCalled()
@@ -55,7 +58,7 @@ describe('useEditing', () => {
       { seq: 1, role: 'user', content: 'hi', hidden: false },
       { seq: 2, role: 'assistant', content: 'yo', hidden: false },
     ])
-    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() } as unknown as UseEditingDeps)
     e.modify(1)                          // arm edit on seq 1
     e.editDraft.value = 'x'
     e.saveEdit(session.value.items[0])  // hide tail, track editHiddenSeqs
@@ -67,7 +70,7 @@ describe('useEditing', () => {
 
   it('resetEditing() clears editing markers without touching context', () => {
     const session = mkSession([{ seq: 1, role: 'user', content: 'hi', hidden: true }])
-    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() })
+    const e = useEditing({ session, activeId: ref('s1'), sendAll: vi.fn() } as unknown as UseEditingDeps)
     e.editingSeq.value = 1
     e.editDraft.value = 'x'
     e.resetEditing()
@@ -78,8 +81,8 @@ describe('useEditing', () => {
 
   it('switching activeId resets the inline edit (activeId watcher)', async () => {
     const session = mkSession([{ seq: 1, role: 'user', content: 'hi', hidden: false }])
-    const activeId = ref('s1')
-    const e = useEditing({ session, activeId, sendAll: vi.fn() })
+    const activeId = ref<string>('s1')
+    const e = useEditing({ session, activeId, sendAll: vi.fn() } as unknown as UseEditingDeps)
     e.modify(1)
     expect(e.editingSeq.value).toBe(1)
     activeId.value = 's2'                       // session switch

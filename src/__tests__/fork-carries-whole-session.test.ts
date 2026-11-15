@@ -1,28 +1,33 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { mount } from '@vue/test-utils'
+import type { Msg } from '../memory'
 import App from '../App.vue'
 
 // Fork copies the whole session: hidden (removed-from-context, still
 // restorable) turns are carried along with the visible ones, so a fork never
 // silently drops history.
 vi.mock('../llm', () => ({
-  streamChat: vi.fn(async (_ep, _msgs, onDelta) => { onDelta('reply') }),
+  streamChat: vi.fn(async (_ep: string, _msgs: Msg[], onDelta: (d: string) => void) => { onDelta('reply') }),
 }))
 
-let _store = {}
+let _store: Record<string, string> = {}
 const mem = {
-  getItem: (k) => k in _store ? _store[k] : null,
-  setItem: (k, v) => { _store[k] = String(v) },
-  removeItem: (k) => { delete _store[k] },
+  getItem: (k: string) => k in _store ? _store[k] : null,
+  setItem: (k: string, v: unknown) => { _store[k] = String(v) },
+  removeItem: (k: string) => { delete _store[k] },
   clear: () => { _store = {} },
-  key: (i) => Object.keys(_store)[i] || null,
+  key: (i: number) => Object.keys(_store)[i] || null,
   length: 0,
 }
 Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true })
 
 const flush = async () => { await Promise.resolve(); await Promise.resolve() }
-const clickText = async (w, text) => {
-  const node = [...w.findAll('button')].find((b) => b.element.textContent.trim() === text)
+interface TestW {
+  find(sel: string): any
+  findAll(sel: string): any[]
+}
+const clickText = async (w: TestW, text: string) => {
+  const node = [...w.findAll('button')].find((b: any) => b.element.textContent.trim() === text)
   await node.trigger('click'); await flush()
 }
 
@@ -47,7 +52,7 @@ describe('fork carries the whole session', () => {
     // Fork -> the one-time payload must carry BOTH the hidden turns and the
     // visible one.
     await clickText(w, 'Fork')
-    const pending = JSON.parse(localStorage.getItem('fcp_fork_pending'))
+    const pending = JSON.parse(localStorage.getItem('fcp_fork_pending') as string) as { items: Array<{ content: string; hidden: boolean }> }
     const contents = pending.items.map((x) => x.content)
 
     // The visible edited turn...
@@ -57,6 +62,6 @@ describe('fork carries the whole session', () => {
     expect(contents).toContain('B')
     // The hidden turns keep their hidden flag in the copy.
     const hiddenCopy = pending.items.find((x) => x.content === 'A')
-    expect(hiddenCopy.hidden).toBe(true)
+    expect(hiddenCopy!.hidden).toBe(true)
   })
 })
