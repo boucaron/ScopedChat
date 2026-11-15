@@ -21,6 +21,9 @@ For setup/usage (stack, commands, structure), see `README.md`.
   **Phase 6 hardening** applied: `useSend` now surfaces a failed stream as
   `state='error'` (previously the settle-block overwrote it with `'complete'`),
   and `llm.ts`'s SSE parsing is fully typed.
+  **Tooling** bumped `vue` → `3.5.45` (from `^3.4.0`); typecheck/test/build still
+  green. Docs consolidated: `README.md` (usage) + `LICENSE` (0BSD) added;
+  `PLAN_TYPESCRIPT.md` / `TS_CONVERSION_STATUS.md` removed.
 
 ## Files
 
@@ -94,7 +97,9 @@ memory" panel in the app renders this exact POST body.
 **Everything is done.** The planned refactor (composables + child SFCs) is
 complete with **no behavior change**. The earlier TS conversion artifacts
 (`PLAN_TYPESCRIPT.md`, `TS_CONVERSION_STATUS.md`) have been retired — their
-content is consolidated here and in `README.md`.
+content is consolidated here and in `README.md`. Docs now also include
+`README.md` (usage) + `LICENSE` (0BSD); the last tooling change bumped `vue`
+to `3.5.45`, verified green.
 
 - **Composables** (`src/composables/*`): `useSession`, `useRequestSettings`,
   `useSend`, `useEditing`, `useFork`. Same logic as the original `App.vue`
@@ -114,6 +119,21 @@ Modify→edit→Save and Fork-window-refresh + Modify/Send flows in a **real
 browser** — still needs the running llama.cpp server (`http://localhost:8080/v1`
 + key/model), which isn't available in this session. Offline behavior is fully
 covered by mounted component tests.
+
+---
+
+## What remains
+
+- **`npm audit` is not clean** — 13 dev-only tooling vulns (none in runtime
+  `vue`). Two clusters, neither actioned yet:
+  - **Cluster A (moderate, safe fix):** `@vue/test-utils` → `js-beautify` →
+    `glob`/`editorconfig`, and `vue-tsc` → `minimatch`. Clear with an `overrides`
+    block in package.json — zero breakage. **Pending decision.**
+  - **Cluster B (incl. 1 critical):** `tinypool` prototype-pollution **RCE**,
+    `@vitest/mocker` path-traversal/injection, `esbuild` dev-server amplification,
+    all under `vitest`/`vite`. Only clears via major bumps (`vitest` 2→5,
+    `vite` 5→8, `vue-tsc` 3.x) — breaking, needs full re-verify. Left as-is;
+    low real-world risk on a local-only dev server. **Pending decision.**
 
 ---
 
