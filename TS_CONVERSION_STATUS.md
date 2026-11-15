@@ -1,6 +1,6 @@
 # TypeScript Conversion — Status (COMPLETE)
 
-Source of truth for resuming the work in PLAN_TYPESCRIPT.md. Keep this file in sync.
+Source of truth for the TypeScript conversion. Keep this file in sync.
 
 ## Done
 
