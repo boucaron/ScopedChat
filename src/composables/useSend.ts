@@ -64,9 +64,9 @@ export function useSend(deps: UseSendDeps) {
       busy.value = false
       // Only clear the pointer if it's still ours; a newer reply owns it.
       if (activeController === controller) activeController = null
-      // Drop the aborted slot from its owning session; if we've been
-      // superseded and the active session changed, persist so it never reloads.
-      if (!superseded) live.state = 'complete'
+      // Set the settled state — but keep an 'error' the catch just set, so the
+      // failure is surfaced instead of being clobbered by 'complete'.
+      if (!superseded && live.state !== 'error') live.state = 'complete'
       if (superseded) {
         target.items = target.items.filter(x => x.__rid !== slot.__rid)
         if (target !== session.value) saveSession(target)

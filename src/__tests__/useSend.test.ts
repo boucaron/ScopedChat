@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { ref, computed, reactive, type Ref } from 'vue'
 import type { UseSendDeps } from '../composables/useSend'
 import { useSend } from '../composables/useSend'
-import type { Msg } from '../memory'
+import { buildMessages, type Msg } from '../memory'
 import type { RequestExtra, Session } from '../types'
 
 // Controllable SSE mock: `respond` returns a plan per call.
@@ -32,13 +32,8 @@ const mkDeps = () => {
   const session = ref(reactive({ id: 's1', items: [], system: 'sys' })) as unknown as Ref<Session>
   return {
     session,
-    payload: computed(() => ({
-      messages: [
-        { role: 'system', content: 'sys' },
-        ...session.value.items.filter((i) => !i.hidden && i.content).map((i) => ({ role: i.role, content: i.content })),
-      ],
-      stream: true,
-    })),
+    // Mirror App.vue: the request body is built by the shared buildMessages.
+    payload: computed(() => ({ messages: buildMessages(session.value), stream: true })),
     requestExtra: () => ({ model: 'M' }),
     endpoint: ref('http://localhost:8080/v1'),
     keyInput: ref('K'),
@@ -110,5 +105,16 @@ describe('useSend', () => {
     deps.session.value.items = []
     await sd.sendAll()
     expect(streamSpy).not.toHaveBeenCalled()
+  })
+
+  it('a failed stream marks the slot error (not superseded) and clears busy', async () => {
+    respond = (_m, _d, _s, _r, reject) => { reject(new Error('boom')); return { text: [], delayMs: 0 } }
+    const deps = mkDeps()
+    const sd = useSend(deps)
+    deps.msgInput.value = 'x'; await sd.send()
+    const item = deps.session.value.items.find((i) => i.role === 'assistant')
+    expect(item!.content).toBe('error: boom')        // surfaced, not silently dropped
+    expect(item!.state).toBe('error')
+    expect(deps.busy.value).toBe(false)              // busy() settled
   })
 })
