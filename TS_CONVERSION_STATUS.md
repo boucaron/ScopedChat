@@ -1,4 +1,4 @@
-# TypeScript Conversion — Status (as of Phase 2)
+# TypeScript Conversion — Status (as of Phase 4)
 
 Source of truth for resuming the work in PLAN_TYPESCRIPT.md. Keep this file in sync.
 
@@ -28,22 +28,24 @@ Verified green after Phase 2: `npm run typecheck` exit 0, `npm test` 44/44,
 
 - None currently. All of the above is committed and the working tree is clean.
 
-## Remaining
-
 - **Phase 3** (done, `34237d8`): `.vue` files → `<script lang="ts">`, typed
   props/emit: `App.vue`, `Header.vue`, `ControlsRow.vue`, `ChatList.vue`,
   `Composer.vue`, `ForkNav.vue`.
-- **Phase 4** — config to `.ts`:
-  `App.vue`, `src/components/{Header,ControlsRow,ChatList,Composer,ForkNav}.vue`.
-  Plan: `defineProps<{ ... }>()` + `defineEmits<{ ... }>()`; type composable
-  bindings; `payload` computed as `RequestExtra & { messages: Msg[]; stream: boolean }`;
-  drop the null-typed props. Uses shared types from `../types`.
-  **Done** (`34237d8`).
-- **Phase 4** — config to `.ts`: `vite.config.js` → `vite.config.ts`,
-  `vitest.config.js` → `vitest.config.ts`. Convert tests to `.test.ts`.
-- **Phase 5** — final: verify `npm run typecheck` (0), `npm test` (44/44),
-  `npm run build` (29 modules) — **all green after Phase 3 (`34237d8`)**; then
-  `LEDGER.md` reconciled with the TS changes.
+
+## Remaining
+
+- **Phase 4** — configs + tests to `.ts`:
+  `vite.config.js` → `vite.config.ts`, `vitest.config.js` → `vitest.config.ts`,
+  and convert all 12 `src/__tests__/*.test.js` → `.test.ts`.
+  Gotchas: root config files are outside tsconfig `include` (`src/**`) so
+  `vue-tsc` won't typecheck them (Vite transpiles them via esbuild); the 12
+  `.test.ts` files ARE inside `src/**` and WILL be strictly typechecked, so they
+  must pass strict mode — notably `w.vm` / `w.vm.session` / `w.vm.activeId` needs
+  a typed cast (see below), and composable dep objects must satisfy the
+  `UseXxxDeps` interfaces (or be cast).
+- **Phase 5** — final: `npm run typecheck` (0), `npm test` (44/44),
+  `npm run build` (29 modules) all green; `TS_CONVERSION_STATUS.md` is this file;
+  reconcile `LEDGER.md` with the TS changes.
 
 ## Key gotchas learned (apply to remaining phases)
 
