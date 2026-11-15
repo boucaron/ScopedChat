@@ -1,0 +1,97 @@
+# forkable-chat-poc
+
+A small **Vue 3** proof-of-conversation chat app built around one idea: every
+message can be **forked into a brand-new window** (or branch), so you can explore
+alternate conversation histories without disturbing the one you're on.
+
+It's a thin SPA — it doesn't run its own model. It posts to a
+[llama.cpp](https://github.com/llama-kiss/llama.cpp) OpenAI-compatible server
+(`/v1/chat/completions`) that streams replies back over SSE.
+
+## Features
+
+- **Fork into a new window.** Forking a turn always opens a fresh window; the
+  source session is left untouched.
+- **Fork carries the whole session** — hidden / restored turns included.
+- **Inline edit in place.** Modify a turn; the following turns are hidden from
+  the model's context (restorable via *Restore*). A newer edit/save aborts and
+  supersedes any in-flight reply (latest wins).
+- **Context engineering.** Remove or restore turns from the model's context
+  without deleting them from the session (`hideItems`/Restore): the turn stays in
+  the stored session and can be brought back into the conversation at any time.
+- **Fork-window isolation.** Forked windows don't share the parent's live store;
+  they can step back/forward through the sessions they contain.
+- **Streaming replies** with a single in-flight `AbortController` per session.
+- Fully **TypeScript** (typed source, composables, SFCs, configs, and tests).
+
+## Stack
+
+- **Vue 3** (`<script setup>`) + **Vite 5**
+- **TypeScript** 5.9, checked with `vue-tsc` (`strict`)
+- **Vitest** + **@vue/test-utils** (jsdom), **14 files / 54 tests**
+- **No UI framework** — pure Vue components and plain HTML/CSS, so the look and
+  feel is easy to customize without fighting a component library.
+
+## Getting started
+
+```bash
+npm install          # install dependencies
+
+npm run dev          # start the Vite dev server
+npm run build        # production build -> dist/
+npm run preview      # preview the production build locally
+npm test             # run the Vitest suite
+
+npm run typecheck    # type-check with vue-tsc (no output = clean)
+```
+
+### Requirements
+
+- Node 18+ (developed on Node 22)
+- A running llama.cpp server exposing the OpenAI-compatible endpoint
+  (`http://localhost:8080/v1`). Enter the **endpoint**, **API key** (required by
+  the server — no key returns `401`), and **model** in the app's header inputs.
+
+## Project structure
+
+```
+src/
+  main.js                 # app bootstrap (the one deliberately-kept .js file)
+  App.vue                 # composition root (wires the composables together)
+  types.ts                # shared domain model (Session, SessionItem, ForkPayload, RequestExtra, ToolDef)
+  memory.ts               # shared Msg + buildMessages(): session -> request message list
+  session.ts              # immutable-ish session helpers (nextSeq, appendItem, hideItems, projection)
+  llm.ts                  # streamChat(): SSE streaming fetch to the endpoint
+  store.ts                # localStorage-backed session persistence + import/export
+  composables/
+    useSession.ts         # session + fork-window state, header inputs, persistence
+    useRequestSettings.ts # request toggles + requestExtra() payload builder
+    useSend.ts            # send / streaming reply (single in-flight AbortController)
+    useEditing.ts         # inline modify / save-edit / cancel-edit lifecycle
+    useFork.ts            # fork / remove-restore / back-and-forward / New / Clear
+  components/             # Header, ControlsRow, ChatList, Composer, ForkNav
+  __tests__/              # Vitest suites (14 files, 54 tests)
+```
+
+## How it works
+
+- `useSend.reply` appends a fresh assistant slot, then streams deltas into it via
+  `streamChat`. A newer edit/save aborts the current `AbortController`, so only
+  the latest reply completes (any aborted slot is dropped).
+- `buildMessages` (in `memory.ts`) builds the request body: the optional system
+  line plus every visible, non-empty user/assistant turn — `projection` drops
+  turns removed from the context. Both `App.vue`'s request payload and the actual
+  POST go through this single function, so the "Working memory" panel always
+  mirrors what's sent to the model.
+- Persistence lives in `localStorage` (`fcp_sessions`, `fcp_active`); the
+  import/export helper is owned by `App.vue` since it touches the store layer.
+
+## Releases
+
+- **`ts-conversion-complete`** — the current TypeScript version (Phases 0–6).
+- **`javascript-version`** — the original JavaScript variant (no TypeScript):
+  [open tag](https://github.com/boucaron/forkable-chat-poc/tree/javascript-version).
+
+## License
+
+Distributed under the **Zero-Clause BSD License (0BSD)** — see [LICENSE](./LICENSE).
