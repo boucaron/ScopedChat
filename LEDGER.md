@@ -3,6 +3,7 @@
 Local continuation ledger. A future agent session can read this file to
 understand the project, its current state, and what to do next — without the
 original conversation. Keep it concise: state + what's next, not a commit diary.
+For setup/usage (stack, commands, structure), see `README.md`.
 
 ---
 
@@ -23,7 +24,8 @@ original conversation. Keep it concise: state + what's next, not a commit diary.
 
 ## Files
 
-- `src/main.ts` — app bootstrap.
+- `src/main.js` — app bootstrap (the one deliberately-kept `.js` file; everything
+  else in `src/` is `.ts`).
 - `src/session.ts` — immutable-ish helpers: `nextSeq`, `appendItem`, `hideItems`,
   `projection`, `uid`, `newSession`. Typed signatures (pure fns).
 - `src/memory.ts` — shared `Msg` type + `buildMessages(session)` maps a session to
@@ -59,7 +61,7 @@ The SPA talks to a llama.cpp server.
 - **Model:** `Tiel-Coder-35B-A3B-UD-IQ3_XXS` (the loaded model). Entered in the
   app's "model" field, persisted under `model`.
 - **Model family:** a "reasoning" model — requests must include reasoning flags,
-  set via `requestExtra()` in `useRequestSettings.js`.
+  set via `requestExtra()` in `useRequestSettings.ts`.
 
 ## Request payload that works
 
@@ -90,7 +92,9 @@ memory" panel in the app renders this exact POST body.
 ## Current state
 
 **Everything is done.** The planned refactor (composables + child SFCs) is
-complete with **no behavior change**:
+complete with **no behavior change**. The earlier TS conversion artifacts
+(`PLAN_TYPESCRIPT.md`, `TS_CONVERSION_STATUS.md`) have been retired — their
+content is consolidated here and in `README.md`.
 
 - **Composables** (`src/composables/*`): `useSession`, `useRequestSettings`,
   `useSend`, `useEditing`, `useFork`. Same logic as the original `App.vue`
