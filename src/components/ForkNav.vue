@@ -1,11 +1,12 @@
-<script setup>
+<script lang="ts" setup>
+
 // Back / forward navigation shown only inside a fork window. Pure presentational
 // rendering of the two header chevrons; behavior lives in the parent's handlers.
-defineProps({
-  forkMode: null,        // ref<boolean> from useSession (auto-unwrapped in template)
-  prevForkSession: Function,
-  nextForkSession: Function
-})
+defineProps<{
+  forkMode: boolean
+  prevForkSession: () => void
+  nextForkSession: () => void
+}>()
 </script>
 
 <template>

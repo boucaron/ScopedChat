@@ -1,6 +1,7 @@
-<script setup>
-import { computed } from 'vue'
-import { buildMessages } from './memory'
+<script lang="ts" setup>
+import { computed, type ComputedRef } from 'vue'
+import { buildMessages, type Msg } from './memory'
+import type { RequestExtra } from './types'
 import { exportAll, importAll, listSessions, setActive } from './store'
 import { useSession } from './composables/useSession'
 import { useRequestSettings } from './composables/useRequestSettings'
@@ -21,7 +22,7 @@ const st = useSession()
 const rt = useRequestSettings(st)
 
 // Exact body the request POSTs, so the working memory always mirrors what's sent.
-const payload = computed(() =>
+const payload: ComputedRef<RequestExtra & { messages: Msg[]; stream: boolean }> = computed(() =>
   Object.assign({ messages: buildMessages(st.session.value), stream: true }, rt.requestExtra()))
 
 const sd = useSend({ ...st, payload, requestExtra: rt.requestExtra })
@@ -48,11 +49,17 @@ const { fork, remove, restore, prevForkSession, nextForkSession, newNow, clearSe
 
 // Store-layer import helper (kept here: it reads/writes the shared store, not a
 // feature concern that belongs in a composable).
-function onFile(e) {
-  const f = e.target.files[0]; if (!f) return
+function onFile(e: Event) {
+  const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return
   const r = new FileReader()
-  r.onload = () => { importAll(r.result); const ids = Object.keys(listSessions().reduce((m, s) => (m[s.id] = 1, m), {})); if (ids.length) { setActive(ids[0]); activeId.value = ids[0] } }
-  r.readAsText(f); e.target.value = ''
+  r.onload = () => {
+    const text = r.result
+    if (typeof text !== 'string') return
+    importAll(text)
+    const ids = Object.keys(listSessions().reduce<Record<string, number>>((m, s) => (m[s.id] = 1, m), {}))
+    if (ids.length) { setActive(ids[0]); activeId.value = ids[0] }
+  }
+  r.readAsText(f); (e.target as HTMLInputElement).value = ''
 }
 </script>
 

@@ -1,41 +1,50 @@
-<script setup>
+<script lang="ts" setup>
+
 // Optional request-body toggles (return_progress / sse_ping_interval / tools).
 // Pure presentational — each control forwards its change to the parent's reactive
 // refs (via v-model in App.vue) and persists the new value, exactly as the
 // original App.vue controls row did.
-const props = defineProps({
-  rpProgress: null,      // ref<boolean>
-  pingInput: null,       // ref<string>
-  useTools: null,        // ref<boolean>
-  toolsTime: null,       // ref<boolean>
-  toolsInfo: null,       // ref<boolean>
-  persistSetting: Function,
-  resetRequestSettings: Function
-})
-const emit = defineEmits([
-  'update:rpProgress', 'update:pingInput', 'update:useTools',
-  'update:toolsTime', 'update:toolsInfo'
-])
+const props = defineProps<{
+  rpProgress: boolean
+  pingInput: string
+  useTools: boolean
+  toolsTime: boolean
+  toolsInfo: boolean
+  persistSetting: (k: string, v: unknown) => void
+  resetRequestSettings: () => void
+}>()
+const emit = defineEmits<{
+  (e: 'update:rpProgress', value: boolean): void
+  (e: 'update:pingInput', value: string): void
+  (e: 'update:useTools', value: boolean): void
+  (e: 'update:toolsTime', value: boolean): void
+  (e: 'update:toolsInfo', value: boolean): void
+}>()
 
-function setRp(e) {
-  emit('update:rpProgress', e.target.checked)
-  persistSetting('fcp_return_progress', e.target.checked)
+function setRp(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  emit('update:rpProgress', checked)
+  props.persistSetting('fcp_return_progress', checked)
 }
-function setPing(e) {
-  emit('update:pingInput', e.target.value)
-  persistSetting('fcp_sse_ping_interval', e.target.value)
+function setPing(e: Event) {
+  const value = (e.target as HTMLInputElement).value
+  emit('update:pingInput', value)
+  props.persistSetting('fcp_sse_ping_interval', value)
 }
-function setUseTools(e) {
-  emit('update:useTools', e.target.checked)
-  persistSetting('fcp_use_tools', e.target.checked)
+function setUseTools(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  emit('update:useTools', checked)
+  props.persistSetting('fcp_use_tools', checked)
 }
-function setToolsTime(e) {
-  emit('update:toolsTime', e.target.checked)
-  persistSetting('fcp_tool_time', e.target.checked)
+function setToolsTime(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  emit('update:toolsTime', checked)
+  props.persistSetting('fcp_tool_time', checked)
 }
-function setToolsInfo(e) {
-  emit('update:toolsInfo', e.target.checked)
-  persistSetting('fcp_tool_info', e.target.checked)
+function setToolsInfo(e: Event) {
+  const checked = (e.target as HTMLInputElement).checked
+  emit('update:toolsInfo', checked)
+  props.persistSetting('fcp_tool_info', checked)
 }
 </script>
 

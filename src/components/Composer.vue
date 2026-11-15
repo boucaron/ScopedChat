@@ -1,16 +1,19 @@
-<script setup>
+<script lang="ts" setup>
+
 // The footer composer: a message textarea bound to msgInput and the Send button.
 // Pure presentational — forwards to App.vue's composable refs (msgInput, busy)
 // and the send handler, byte-identical to the original App.vue footer.
-const props = defineProps({
-  msgInput: null,      // ref<string>
-  busy: null,          // ref<boolean>
-  send: Function
-})
-const emit = defineEmits(['update:msgInput'])
+const props = defineProps<{
+  msgInput: string
+  busy: boolean
+  send: () => Promise<void>
+}>()
+const emit = defineEmits<{
+  (e: 'update:msgInput', value: string): void
+}>()
 
-function onInput(e) {
-  emit('update:msgInput', e.target.value)
+function onInput(e: Event) {
+  emit('update:msgInput', (e.target as HTMLTextAreaElement).value)
 }
 </script>
 

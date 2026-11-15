@@ -1,22 +1,26 @@
-<script setup>
+<script lang="ts" setup>
+import type { Session, SessionItem } from '../types'
+
 // The message list. Pure presentational over the reactive session items. Each
 // binding forwards to a prop owned by App.vue's composable wiring (session,
 // editing state, and the sel/toggle/modify/saveEdit/cancelEdit handlers), so the
 // rendered DOM and its behavior are unchanged from the original App.vue list.
-const props = defineProps({
-  session: null,           // ref<object> { items: [...] }
-  editingSeq: null,        // ref<number|null>
-  editDraft: null,         // ref<string>
-  sel: Function,
-  toggle: Function,
-  modify: Function,
-  saveEdit: Function,
-  cancelEdit: Function
-})
-const emit = defineEmits(['update:editDraft'])
+const props = defineProps<{
+  session: Session
+  editingSeq: number | null
+  editDraft: string
+  sel: (seq: number) => boolean
+  toggle: (seq: number) => void
+  modify: (seq: number) => void
+  saveEdit: (it: SessionItem) => void
+  cancelEdit: () => void
+}>()
+const emit = defineEmits<{
+  (e: 'update:editDraft', value: string): void
+}>()
 
-function onEditInput(e) {
-  emit('update:editDraft', e.target.value)
+function onEditInput(e: Event) {
+  emit('update:editDraft', (e.target as HTMLTextAreaElement).value)
 }
 </script>
 
