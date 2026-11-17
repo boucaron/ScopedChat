@@ -124,8 +124,19 @@ covered by mounted component tests.
 
 ## What remains
 
-- **`npm audit`: CLEAN (0 vulnerabilities).** Both clusters applied and
-  re-verified; only dev-only tooling touched — runtime `vue` 3.5.45 unchanged:
+- **`npm audit`: 1 advisory remains, unfixable via deps.** At the tooling commit
+  audit was 0; a new **picomatch ReDoS** (GHSA-fc5q-39xc-vjpf, **high**, dev-only,
+  transitive via vite/vitest/@vue/language-core/tinyglobby/fdir) later got
+  indexed by npm — **7 entries, all picomatch**. It is NOT fixable:
+  - picomatch `<= 4.0.7` vulnerable and **no patched release exists**
+    (`first_patched_version` null; 4.0.7 is itself the latest).
+  - **`npm audit fix --force` is a trap here**: it rolls the whole refresh back
+    (vite→6.2.7, vue-tsc→3.0.1, vitest→3.1.4) — destructive, would break
+    the project, and still wouldn't fix picomatch.
+  - **Recommended action: leave as-is, monitor picomatch** for a patched
+    release, then re-check. Realistic risk very low (dev-only; ReDoS needs a
+    crafted glob pattern; no runtime `vue` exposure). Clusters A/B themselves
+    remain applied and verified green (typecheck/test/build all pass).
   - **Cluster A — APPLIED (verified).** `overrides` in `package.json`: `glob`
     → `14.0.2`, `minimatch` → `11.0.1` (editorconfig + @vue/language-core get the
     patched minimatch transitively). Dependents declare ranges outside the fixes
