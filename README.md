@@ -8,6 +8,26 @@ It's a thin SPA — it doesn't run its own model. It posts to a
 [llama.cpp](https://github.com/llama-kiss/llama.cpp) OpenAI-compatible server
 (`/v1/chat/completions`) that streams replies back over SSE.
 
+## Why: the model is only as good as its context
+
+The core idea is simple: **the model is only as good as its context.** So the
+whole point of making every message forkable and inline-editable is *context
+engineering* — being able to keep irrelevant, stale, or contradictory turns out of
+what the model sees. Three concerns, in order of importance:
+
+1. **Quality first.** The biggest risk is *contamination*: feeding the model
+   noise, stale, contradictory, or otherwise-wrong turns that muddy its reasoning
+   and poison its next reply. Being able to drop a turn from the model's context
+   (while keeping it in the stored session) is the primary lever.
+2. **Size.** A smaller context is cheaper and less dilutive — fewer tokens, and
+   less chance of burying the signal in irrelevant history.
+3. **Performance.** Smaller context means faster generation and snappier
+   reactivity; both the model and the UI respond more quickly.
+
+`buildMessages` makes this explicit: the very same function that renders the
+visible **Working memory** panel is what actually gets POSTed to the model, so you
+always see and control precisely what it's reasoning over.
+
 ## Features
 
 - **Fork into a new window.** Forking a turn always opens a fresh window; the
