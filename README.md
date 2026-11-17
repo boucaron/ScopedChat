@@ -1,8 +1,11 @@
 # forkable-chat-poc
 
-A small **Vue 3** proof-of-conversation chat app built around one idea: every
-message can be **forked into a brand-new window** (or branch), so you can explore
-alternate conversation histories without disturbing the one you're on.
+A small **Vue 3** proof-of-concept chat app. Its goal is to build a chat where
+the **items of a session can be removed and restored from the model's context**
+— without ever deleting them from the session — and to keep that working in
+compatibility with three operations: **modifying an existing item** inline, the
+**classic fork** into a new branch, and a **fork variant where you choose exactly
+which items to keep** in the new context.
 
 It's a thin SPA — it doesn't run its own model. It posts to a
 [llama.cpp](https://github.com/llama-kiss/llama.cpp) OpenAI-compatible server
@@ -30,15 +33,18 @@ always see and control precisely what it's reasoning over.
 
 ## Features
 
-- **Fork into a new window.** Forking a turn always opens a fresh window; the
-  source session is left untouched.
-- **Fork carries the whole session** — hidden / restored turns included.
-- **Inline edit in place.** Modify a turn; the following turns are hidden from
-  the model's context (restorable via *Restore*). A newer edit/save aborts and
+- **Context control (remove/restore).** The core lever: remove turns from the
+  model's context — *without* deleting them from the session — and restore them
+  any time. A removed turn stays stored and can be brought back into the
+  conversation whenever you like (`hideItems`/Restore).
+- **Inline edit.** Modify a turn; the following turns are hidden from the
+  model's context (restorable via *Restore*). A newer edit/save aborts and
   supersedes any in-flight reply (latest wins).
-- **Context engineering.** Remove or restore turns from the model's context
-  without deleting them from the session (`hideItems`/Restore): the turn stays in
-  the stored session and can be brought back into the conversation at any time.
+- **Classic fork.** Forking a turn always opens a fresh window; the source
+  session is left untouched, and the fork carries the whole session — hidden /
+  restored turns included.
+- **Selective fork.** Choose which items to keep — a forked window opens with
+  only the turns you selected.
 - **Fork-window isolation.** Forked windows don't share the parent's live store;
   they can step back/forward through the sessions they contain.
 - **Streaming replies** with a single in-flight `AbortController` per session.
@@ -46,9 +52,9 @@ always see and control precisely what it's reasoning over.
 
 ## Stack
 
-- **Vue 3** (`<script setup>`) + **Vite 5**
+- **Vue 3** (`<script setup>`) + **Vite 8**
 - **TypeScript** 5.9, checked with `vue-tsc` (`strict`)
-- **Vitest** + **@vue/test-utils** (jsdom), **14 files / 54 tests**
+- **Vitest** 5.1 + **@vue/test-utils** (jsdom), **14 files / 54 tests**
 - **No UI framework** — pure Vue components and plain HTML/CSS, so the look and
   feel is easy to customize without fighting a component library.
 
@@ -67,7 +73,7 @@ npm run typecheck    # type-check with vue-tsc (no output = clean)
 
 ### Requirements
 
-- Node 18+ (developed on Node 22)
+- Node 22+ (developed on Node 22; Vite 8 also supports Node 20.19+)
 - A running llama.cpp server exposing the OpenAI-compatible endpoint
   (`http://localhost:8080/v1`). Enter the **endpoint**, **API key** (required by
   the server — no key returns `401`), and **model** in the app's header inputs.
