@@ -13,7 +13,7 @@ It's a thin SPA — it doesn't run its own model. It posts to a
 The core idea is simple: **the model is only as good as its context.** So the
 whole point of making every message forkable and inline-editable is *context
 engineering* — being able to keep irrelevant, stale, or contradictory turns out of
-what the model sees. Three concerns, in order of importance:
+what the model sees. The priorities aren't equal: quality first, then size, then performance.
 
 1. **Quality first.** The biggest risk is *contamination*: feeding the model
    noise, stale, contradictory, or otherwise-wrong turns that muddy its reasoning
