@@ -50,6 +50,8 @@ always see and control precisely what it's reasoning over.
 - **Streaming replies** with a single in-flight `AbortController` per session.
 - Fully **TypeScript** (typed source, composables, SFCs, configs, and tests).
 
+**Why this isn't a normal chat app:** most treat the conversation as an append-only log that *becomes* the context. Here the context is a **curatable** artifact — you choose what the model sees, drop noise, branch history, and keep only what's relevant.
+
 ## Stack
 
 - **Vue 3** (`<script setup>`) + **Vite 8**
