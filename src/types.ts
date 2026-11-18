@@ -1,4 +1,4 @@
-// Shared domain model for the Forkable Chat POC.
+// Shared domain model for ScopedChat.
 // One source of truth for types; every module/composable/SFC imports from here
 // instead of repeating inline shapes. Pure type-layer — no runtime code.
 

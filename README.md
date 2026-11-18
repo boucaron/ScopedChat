@@ -1,4 +1,4 @@
-# forkable-chat-poc
+# ScopedChat
 
 A small **Vue 3** proof-of-concept chat app. Its goal is to build a chat where
 the **items of a session can be removed and restored from the model's context**
@@ -18,7 +18,7 @@ useful. Early assumptions become obsolete. Experiments fail. Requirements change
 The model may keep reasoning from information that is no longer relevant or
 correct. Most chat interfaces offer limited control over this accumulated context.
 
-Forkable Chat explores another approach: **preserve the entire conversation
+ScopedChat explores another approach: **preserve the entire conversation
 history, but let the user explicitly curate what the model receives.**
 
 The model is only as good as its context, so this comes down to three priorities,

@@ -1,4 +1,4 @@
-# LEDGER — Forkable Chat POC
+# LEDGER — ScopedChat
 
 Local continuation ledger. A future agent session can read this file to
 understand the project, its current state, and what to do next — without the
@@ -9,7 +9,7 @@ For setup/usage (stack, commands, structure), see `README.md`.
 
 ## Project identity
 
-- **Name:** `forkable-chat-poc` (package.json)
+- **Name:** `scopedchat` (package.json). Renamed from `forkable-chat-poc`; the GitHub repo path `boucaron/forkable-chat-poc` is unchanged.
 - **Stack:** Vue 3 (`<script setup>`) + Vite 5. No backend of our own — a thin
   SPA that POSTs to a llama.cpp OpenAI-compatible server.
 - **Run:** `npm run dev` (Vite dev server). **Build:** `npm run build`.

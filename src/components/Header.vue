@@ -28,7 +28,7 @@ const props = defineProps<{
 
 <template>
   <header style="padding:8px;border-bottom:1px solid #ccc;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-    <strong>Forkable Chat POC</strong>
+    <strong>ScopedChat</strong>
     <input :value="endpoint" @input="$emit('update:endpoint', ($event.target as HTMLInputElement).value)" placeholder="llama.cpp endpoint (http://host:8080/v1)" style="flex:1;min-width:240px" />
     <span style="display:flex;align-items:center;gap:4px;min-width:180px">
       <input type="password" :value="keyInput" @input="onKeyInput($event)" placeholder="API key" style="flex:1;min-width:120px" />
