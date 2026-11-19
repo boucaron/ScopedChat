@@ -11,6 +11,10 @@ It's a thin SPA — it doesn't run its own model. It posts to a
 [llama.cpp](https://github.com/llama-kiss/llama.cpp) OpenAI-compatible server
 (`/v1/chat/completions`) that streams replies back over SSE.
 
+## Screenshot
+
+![ScopedChat](ScopedChat.png)
+
 ## Why
 
 Conversations accumulate information, but not all accumulated information remains
