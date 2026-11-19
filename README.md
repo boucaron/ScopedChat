@@ -8,7 +8,7 @@ compatibility with three operations: **modifying an existing item** inline, the
 which items to keep** in the new context.
 
 It's a thin SPA — it doesn't run its own model. It posts to a
-[llama.cpp](https://github.com/llama-kiss/llama.cpp) OpenAI-compatible server
+[llama.cpp](https://github.com/ggml-org/llama.cpp) OpenAI-compatible server
 (`/v1/chat/completions`) that streams replies back over SSE.
 
 ## Screenshot
