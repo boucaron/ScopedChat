@@ -42,7 +42,7 @@ const {
   endpoint, msgInput, busy, activeId, keyInput, modelInput, forkMode,
   session, onModelInput, onKeyInput, clearKey, clearModel, sel, toggle
 } = st
-const { rpProgress, pingInput, useTools, toolsTime, toolsInfo, persistSetting, resetRequestSettings } = rt
+const { rpProgress, pingInput, useTools, toolsTime, toolsInfo, openaiMode, persistSetting, resetRequestSettings } = rt
 const { send } = sd
 const { editingSeq, editDraft, modify, saveEdit, cancelEdit } = ed
 const { fork, remove, restore, prevForkSession, nextForkSession, newNow, clearSession } = fk
@@ -92,6 +92,7 @@ function onFile(e: Event) {
     :use-tools="useTools"
     :tools-time="toolsTime"
     :tools-info="toolsInfo"
+    :openai-mode="openaiMode"
     :persist-setting="persistSetting"
     :reset-request-settings="resetRequestSettings"
     @update:rp-progress="rpProgress = $event"
@@ -99,6 +100,7 @@ function onFile(e: Event) {
     @update:use-tools="useTools = $event"
     @update:tools-time="toolsTime = $event"
     @update:tools-info="toolsInfo = $event"
+    @update:openai-mode="openaiMode = $event"
   />
   <ChatList
     :session="session"

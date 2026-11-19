@@ -75,5 +75,43 @@ describe('useRequestSettings', () => {
     expect(s.pingInput.value).toBe('1')
     expect(_s['fcp_return_progress']).toBeUndefined()
     expect(_s['fcp_sse_ping_interval']).toBeUndefined()
+    expect(_s['fcp_openai_mode']).toBeUndefined()
+  })
+
+  it('openaiMode is off by default (keeps the llama.cpp body)', () => {
+    const { requestExtra, openaiMode } = mk()
+    expect(openaiMode.value).toBe(false)
+    const extra = requestExtra()
+    expect(extra.reasoning_format).toBe('auto')
+    expect(extra.reasoning_control).toBe(true)
+    expect(extra.backend_sampling).toBe(false)
+    expect(extra.timings_per_token).toBe(true)
+    expect(extra.return_progress).toBe(true)
+    expect(extra.sse_ping_interval).toBe(1)
+  })
+
+  it('openaiMode strips the llama.cpp fields (keeps model + standard tools)', () => {
+    const { requestExtra, openaiMode } = mk()
+    openaiMode.value = true
+    const extra = requestExtra()
+    expect(extra.reasoning_format).toBeUndefined()
+    expect(extra.reasoning_control).toBeUndefined()
+    expect(extra.backend_sampling).toBeUndefined()
+    expect(extra.timings_per_token).toBeUndefined()
+    expect(extra.return_progress).toBeUndefined()
+    expect(extra.sse_ping_interval).toBeUndefined()
+    // model + standard-format tools survive
+    expect(extra.model).toBe('Tiel-Coder-35B-A3B-UD-IQ3_XXS')
+    expect(extra.tools!.map(t => t.function.name).sort()).toEqual(['get_datetime', 'get_info'])
+  })
+
+  it('openaiMode persists, loads on a fresh composable, and resets to default', () => {
+    mk().persistSetting('fcp_openai_mode', true)
+    expect(_s['fcp_openai_mode']).toBe('true')
+    expect(mk().openaiMode.value).toBe(true)   // loaded from storage
+    const { resetRequestSettings } = mk()
+    resetRequestSettings()                      // reset -> off + key dropped
+    expect(_s['fcp_openai_mode']).toBeUndefined()
+    expect(mk().openaiMode.value).toBe(false)
   })
 })

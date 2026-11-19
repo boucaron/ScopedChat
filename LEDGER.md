@@ -199,6 +199,36 @@ The SPA persists state under `fcp_sessions` / `fcp_active` (plus the request tog
   build` clean (vite 8.3.8, 30 modules). Security-critical resolution unchanged:
   picomatch 4.0.7, tinypool/@vitest/mocker still via vitest 5.1.1.
 
+- **OpenAI-compatible mode added.** The SPA can now talk to any OpenAI-compatible
+  inference server (llama.cpp OpenAI mode, vLLM, LM Studio, LiteLLM, ...).
+  `useRequestSettings` gained an `openaiMode` ref (persisted as `fcp_openai_mode`,
+  default OFF to preserve the reference llama.cpp body). When ON,
+  `requestExtra()` OMITS the llama.cpp custom fields (`reasoning_format`,
+  `reasoning_control`, `backend_sampling`, `timings_per_token`,
+  `return_progress`, `sse_ping_interval`) and sends a plain OpenAI body
+  (`model` + `messages` + `stream` + standard `tools`); OFF keeps the full
+  llama.cpp body. `resetRequestSettings` now also clears it. No change needed in
+  `llm.ts` — its SSE parser (`data:` lines, `[DONE]`, `choices[0].delta.content`)
+  and `${endpoint}/chat/completions` path are already the standard OpenAI form.
+  Added a toggle to `ControlsRow.vue` (with a `title` hint) and wired it through
+  `App.vue`; added 3 tests. Suite **60/60**, typecheck clean, build clean.
+  README documents the toggle; LEDGER updated.
+
+---
+
+## Where things stand
+
+- SPA is **portable** (endpoint persisted in `localStorage`, can point at any
+  server) and **protocol-flexible** (llama.cpp custom body by default; plain
+  OpenAI-compatible body via the `OpenAI mode` toggle). Both run the same UI and
+  SSE parser.
+- `npm audit` clean (0); `typecheck` clean; `npm test` 60/60; `npm run build`
+  clean (vite 8.3.8, 30 modules). Tag `portable-endpoint` marks the endpoint
+  milestone.
+- Open item unchanged: full E2E in a **real browser** still needs the running
+  llama.cpp/openai-compatible server (`http://<host>:8080/v1` + key/model).
+  Offline behavior is fully covered by the mounted component tests.
+
 - **Endpoint is now persistent (portable run).** `useSession.ts` now persists the
   header endpoint to `localStorage` under `fcp_endpoint` (precedence:
   `VITE_ENDPOINT` build-time default > last-used endpoint > the

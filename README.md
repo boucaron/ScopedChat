@@ -91,6 +91,14 @@ npm run typecheck    # type-check with vue-tsc (no output = clean)
   (e.g. `npm run preview`, or any static file server). It is a plain SPA: it must
   run over `http(s)://` — not `file://` — because it is served as static files.
   (The endpoint/API-key/model are stored in `localStorage`, which is per-origin.)
+- **OpenAI-compatible mode:** the request-controls row (under the header) has an
+  `OpenAI mode` toggle. When ON, the request OMITS the llama.cpp custom fields
+  (`reasoning_format`, `reasoning_control`, `backend_sampling`,
+  `timings_per_token`, `return_progress`, `sse_ping_interval`) and sends a plain
+  OpenAI `/chat/completions` body — so it works with llama.cpp's OpenAI-compatible
+  server, vLLM, LM Studio, LiteLLM, and similar. The `tools` field already uses the
+  standard OpenAI format on both; leave `OpenAI mode` OFF for the reference
+  llama.cpp reasoning body.
 
 ## Project structure
 
