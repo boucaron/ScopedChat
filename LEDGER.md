@@ -174,6 +174,9 @@ covered by mounted component tests.
 
 ## How to continue
 
+### Before testing: reset localStorage
+The SPA persists state under `fcp_sessions` / `fcp_active` (plus the request toggles `fcp_return_progress`, `fcp_sse_ping_interval`, `fcp_use_tools`, `fcp_tool_time`, `fcp_tool_info`, and a one-time `fcp_fork_pending` payload). Inspect with `Object.keys(localStorage)`, then `localStorage.clear()` (or remove only the stale `fcp_*` keys) and reload; confirm no leftover `fcp_` entries and the app boots with no stale session.
+
 1. Read this ledger and `src/App.vue`.
    - `npm audit` is now **clean (0 vulnerabilities)**; both clusters done.
      Nothing pending there.
