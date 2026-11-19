@@ -39,7 +39,23 @@ export function useSession(): UseSessionReturn {
   // VITE_ENDPOINT is only defined at build time (Vite); at runtime in tests it
   // is undefined, so the fallback default is used. import.meta.env is untyped
   // here (vite/client types not included in tsconfig), hence the cast.
-  const endpoint = ref(((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ENDPOINT || '').trim() || 'http://localhost:8080/v1')
+  // Portable endpoint: persisted so the built app can point at whatever llama.cpp
+  // you have. Precedence: VITE_ENDPOINT (build-time default) > your last-used
+  // endpoint > the localhost default. This keeps build-time config meaningful
+  // while remembering the user's connection across runs.
+  const ENDPOINT_KEY = 'fcp_endpoint'
+  const DEFAULT_ENDPOINT = 'http://localhost:8080/v1'
+  const envEndpoint = ((import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_ENDPOINT || '').trim()
+  const persistedEndpoint = (localStorage.getItem(ENDPOINT_KEY) || '').trim()
+  const endpoint = ref(envEndpoint || persistedEndpoint || DEFAULT_ENDPOINT)
+  // Persist the endpoint whenever it changes. Trims it, and refills the default
+  // when cleared, so the app always has a usable, whitespace-free connection.
+  watch(endpoint, (v) => {
+    const trimmed = (v || '').trim()
+    const next = trimmed || DEFAULT_ENDPOINT
+    if (next !== (v || '')) endpoint.value = next   // normalize whitespace / refill default
+    localStorage.setItem(ENDPOINT_KEY, endpoint.value)
+  })
   const sysInput = ref('')
   const msgInput = ref('')
   const busy = ref(false)

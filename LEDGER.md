@@ -198,3 +198,17 @@ The SPA persists state under `fcp_sessions` / `fcp_active` (plus the request tog
   vulnerabilities; typecheck clean; `npm test` 54/54 on vitest 5.1.1; `npm run
   build` clean (vite 8.3.8, 30 modules). Security-critical resolution unchanged:
   picomatch 4.0.7, tinypool/@vitest/mocker still via vitest 5.1.1.
+
+- **Endpoint is now persistent (portable run).** `useSession.ts` now persists the
+  header endpoint to `localStorage` under `fcp_endpoint` (precedence:
+  `VITE_ENDPOINT` build-time default > last-used endpoint > the
+  `http://localhost:8080/v1` default), trims it, and refills the default when
+  cleared — so the built SPA can point at **any** llama.cpp server, not just the
+  hardcoded one. Wired via a `watch(endpoint, …)` (Vue flushes on the next
+  microtask, which is fine — microtasks complete before unload). `fcp_endpoint`
+  is an `fcp_*` key, so the pre-test `localStorage` reset clears it too. Added 3
+  tests to `useSession.test.ts` (defaults / persists+reload / trims-and-refills);
+  suite now **57/57** green, typecheck clean, `npm run build` clean (vite 8.3.8,
+  30 modules). README updated to document the portable `npm run preview` run and
+  the per-origin `localStorage` caveat (SPA must run over `http(s)://`, not
+  `file://`).

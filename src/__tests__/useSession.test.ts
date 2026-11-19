@@ -19,6 +19,8 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve() }
 
 interface SessionVm {
   session: { system: string; items: SessionItem[] }
+  getEndpoint(): string
+  setEndpoint(v: string): void
   forkMode: boolean
   forkSig: number
   sel(seq: number): boolean
@@ -37,7 +39,9 @@ function mountSession(): SessionVm {
       return {
         ...s,
         get session() { return s.session.value },       // unwrap the computed
-        get forkSig() { return s.forkSig.value },        // unwrap the ref
+        getEndpoint: () => s.endpoint.value,            // read the ref
+        setEndpoint: (v: string) => { s.endpoint.value = v }, // write the ref
+        get forkSig() { return s.forkSig.value },       // unwrap the ref
         items: () => s.session.value.items,
       }
     },
@@ -88,6 +92,35 @@ describe('useSession', () => {
     const before = w.forkSig
     w.setForkActive('s_any')
     expect(w.forkSig).toBe(before + 1)
+  })
+
+  it('endpoint defaults to localhost when nothing is persisted', async () => {
+    const w = mountSession(); await flush()
+    expect(w.getEndpoint()).toBe('http://localhost:8080/v1')
+  })
+
+  it('persists the endpoint on change and reloads it on next boot', async () => {
+    const w = mountSession(); await flush()
+    w.setEndpoint('http://host:9090/v1')
+    // Vue watchers flush on the next microtask; wait for the persist side-effect.
+    await flush()
+    expect(_s['fcp_endpoint']).toBe('http://host:9090/v1')
+    // A fresh mount (simulating a reload) reads the persisted value back in.
+    const w2 = mountSession(); await flush()
+    expect(w2.getEndpoint()).toBe('http://host:9090/v1')
+  })
+
+  it('endpoint trims whitespace and never stays empty (falls back to default)', async () => {
+    const w = mountSession(); await flush()
+    w.setEndpoint('   http://host:9091/v1   ')
+    await flush()
+    expect(w.getEndpoint()).toBe('http://host:9091/v1')
+    expect(_s['fcp_endpoint']).toBe('http://host:9091/v1')
+    // Clearing it (spaces -> empty) refills + persists the default.
+    w.setEndpoint('   ')
+    await flush()
+    expect(w.getEndpoint()).toBe('http://localhost:8080/v1')
+    expect(_s['fcp_endpoint']).toBe('http://localhost:8080/v1')
   })
 
   it('resetEphemeral() clears selected + streamed text', async () => {

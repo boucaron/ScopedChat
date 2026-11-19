@@ -73,7 +73,7 @@ npm install          # install dependencies
 
 npm run dev          # start the Vite dev server
 npm run build        # production build -> dist/
-npm run preview      # preview the production build locally
+npm run preview      # preview the production build locally (portable run; serve dist/ with any static host)
 npm test             # run the Vitest suite
 
 npm run typecheck    # type-check with vue-tsc (no output = clean)
@@ -82,9 +82,15 @@ npm run typecheck    # type-check with vue-tsc (no output = clean)
 ### Requirements
 
 - Node 22+ (developed on Node 22; Vite 8 also supports Node 20.19+)
-- A running llama.cpp server exposing the OpenAI-compatible endpoint
-  (`http://localhost:8080/v1`). Enter the **endpoint**, **API key** (required by
-  the server — no key returns `401`), and **model** in the app's header inputs.
+- A running llama.cpp server exposing the OpenAI-compatible endpoint.
+  The endpoint is **editable and persisted** in the app's header (it remembers
+  your last value across reloads), so you can point the app at *any* llama.cpp
+  server, not just `http://localhost:8080/v1`. Enter the **endpoint**, **API key**
+  (required by the server — no key returns `401`), and **model** there.
+- To run it as a static bundle (no dev server), `npm run build` then serve `dist/`
+  (e.g. `npm run preview`, or any static file server). It is a plain SPA: it must
+  run over `http(s)://` — not `file://` — because it is served as static files.
+  (The endpoint/API-key/model are stored in `localStorage`, which is per-origin.)
 
 ## Project structure
 
