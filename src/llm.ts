@@ -2,6 +2,26 @@ import type { Msg } from './memory'
 import type { RequestExtra } from './types'
 
 /**
+ * Resolve the endpoint to the URL the fetch should hit.
+ *
+ * In the Vite dev server requests must be same-origin so the dev proxy (see
+ * `vite.config.ts`) can forward them to the configured target — otherwise a
+ * cross-origin `Authorization`-authored request would fail its CORS preflight.
+ * Only the path is kept; the host/port is supplied by the proxy target. In
+ * production (build/preview) keep the full endpoint, which the server must
+ * allow CORS for (or be served from the same origin).
+ */
+function resolveEndpoint(endpoint: string): string {
+  const dev = (import.meta as unknown as { env?: { DEV?: boolean } }).env?.DEV
+  if (!dev) return endpoint
+  try {
+    return new URL(endpoint).pathname.replace(/\/$/, '')
+  } catch {
+    return endpoint
+  }
+}
+
+/**
  * Stream a chat completion: POST `/chat/completions`, parse the SSE stream,
  * and call `onDelta(content)` for each assistant chunk. `extra` carries the
  * optional server fields (model, reasoning flags, tools, ...).
@@ -14,7 +34,8 @@ export async function streamChat(
   extra: RequestExtra = {},
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await fetch(`${endpoint.replace(/\/$/, '')}/chat/completions`, {
+  const url = `${resolveEndpoint(endpoint).replace(/\/$/, '')}/chat/completions`
+  const res = await fetch(url, {
     method: 'POST',
     // Build headers explicitly so `Authorization` stays `string` (not
     // `string | undefined`) for the RequestInit type.

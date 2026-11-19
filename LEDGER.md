@@ -225,6 +225,12 @@ The SPA persists state under `fcp_sessions` / `fcp_active` (plus the request tog
 - `npm audit` clean (0); `typecheck` clean; `npm test` 60/60; `npm run build`
   clean (vite 8.3.8, 30 modules). Tag `portable-endpoint` marks the endpoint
   milestone.
+- **CORS for dev (Option B).** `vite.config.ts` proxies `/v1` to
+  `VITE_PROXY_TARGET` (default `http://192.168.178.56:8080`) and
+  `streamChat` (via the new `resolveEndpoint`) posts a relative path under
+  `import.meta.env.DEV`, so dev-mode requests are same-origin and forwarded to
+  the inference server without a CORS preflight. Production/`preview` posts the
+  full endpoint directly (server must allow CORS). README documented.
 - Open item unchanged: full E2E in a **real browser** still needs the running
   llama.cpp/openai-compatible server (`http://<host>:8080/v1` + key/model).
   Offline behavior is fully covered by the mounted component tests.

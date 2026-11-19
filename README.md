@@ -91,6 +91,16 @@ npm run typecheck    # type-check with vue-tsc (no output = clean)
   (e.g. `npm run preview`, or any static file server). It is a plain SPA: it must
   run over `http(s)://` — not `file://` — because it is served as static files.
   (The endpoint/API-key/model are stored in `localStorage`, which is per-origin.)
+- **Development (`npm run dev`).** The Vite dev server (`localhost:5173`) hitting
+  an inference server on another host (e.g. a LAN IP) triggers a CORS preflight
+  that the server's missing `Access-Control-Allow-Origin` header would reject.
+  `vite.config.ts` proxies `/v1` to `VITE_PROXY_TARGET` (default
+  `http://192.168.178.56:8080`); under `import.meta.env.DEV` the SPA posts to a
+  relative path, so dev requests stay same-origin and are forwarded server-side
+  with no CORS. Set `VITE_PROXY_TARGET` to match your server (this overrides the
+  default), and change the `/v1` mount if your endpoint path differs. For
+  production/`preview`, the SPA posts the full endpoint directly, so the server
+  must allow CORS (or be served from the same origin).
 - **OpenAI-compatible mode:** the request-controls row (under the header) has an
   `OpenAI mode` toggle. When ON, the request OMITS the llama.cpp custom fields
   (`reasoning_format`, `reasoning_control`, `backend_sampling`,
@@ -118,7 +128,7 @@ src/
     useEditing.ts         # inline modify / save-edit / cancel-edit lifecycle
     useFork.ts            # fork / remove-restore / back-and-forward / New / Clear
   components/             # Header, ControlsRow, ChatList, Composer, ForkNav
-  __tests__/              # Vitest suites (14 files, 54 tests)
+  __tests__/              # Vitest suites (14 files, 60 tests)
 ```
 
 ## How it works
