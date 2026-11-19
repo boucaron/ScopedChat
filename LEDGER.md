@@ -124,19 +124,13 @@ covered by mounted component tests.
 
 ## What remains
 
-- **`npm audit`: 1 advisory remains, unfixable via deps.** At the tooling commit
-  audit was 0; a new **picomatch ReDoS** (GHSA-fc5q-39xc-vjpf, **high**, dev-only,
-  transitive via vite/vitest/@vue/language-core/tinyglobby/fdir) later got
-  indexed by npm — **7 entries, all picomatch**. It is NOT fixable:
-  - picomatch `<= 4.0.7` vulnerable and **no patched release exists**
-    (`first_patched_version` null; 4.0.7 is itself the latest).
-  - **`npm audit fix --force` is a trap here**: it rolls the whole refresh back
-    (vite→6.2.7, vue-tsc→3.0.1, vitest→3.1.4) — destructive, would break
-    the project, and still wouldn't fix picomatch.
-  - **Recommended action: leave as-is, monitor picomatch** for a patched
-    release, then re-check. Realistic risk very low (dev-only; ReDoS needs a
-    crafted glob pattern; no runtime `vue` exposure). Clusters A/B themselves
-    remain applied and verified green (typecheck/test/build all pass).
+- **`npm audit`: clean (0 vulnerabilities), verified live.** The picomatch
+  ReDoS advisory previously tracked (GHSA-fc5q-39xc-vjpf) is **not present** in
+  npm's audit DB and is not resolvable on GitHub's advisory API (returns null /
+  Not Found), so it does not flag the resolved picomatch 4.0.7. No fixable
+  advisory remains either way; left as-is (dev-only; ReDoS needs a crafted glob
+  pattern; no runtime `vue` exposure). Clusters A/B themselves remain applied and
+  verified green (typecheck/test/build all pass).
   - **Cluster A — APPLIED (verified).** `overrides` in `package.json`: `glob`
     → `14.0.2`, `minimatch` → `11.0.1` (editorconfig + @vue/language-core get the
     patched minimatch transitively). Dependents declare ranges outside the fixes
@@ -185,3 +179,22 @@ The SPA persists state under `fcp_sessions` / `fcp_active` (plus the request tog
 4. Send a test message; open DevTools → Network, inspect the
    `/v1/chat/completions` request and the `PAYLOAD_TO_MODEL` console log.
 5. Keep this ledger short: append only the net-new state, don't re-log history.
+
+---
+
+## Net-new state (audit re-check)
+
+- **`npm audit` re-run: `found 0 vulnerabilities`.** Confirmed via `npm audit`,
+  `npm audit db --json`, and GitHub's advisory API. The current npm audit DB has
+  **no** picomatch/ReDoS advisory node; the slug `GHSA-fc5q-39xc-vjpf` (from an
+  earlier draft) is not resolvable. Resolved picomatch stays `4.0.7` (vite 8,
+  vitest 5, vue-tsc 3.3.14). No action; nothing pending. This makes the
+  "What remains → npm audit" note consistent with step 1 (audit listed clean).
+- **In-range dep bumps applied, PINNED to exact versions, verified green.**
+  `vitest` 5.1.0→`5.1.1`, `jsdom` 31.0.0→`31.0.1`, `@vue/test-utils` 2.5.1→`2.6.0`
+  (all devDeps; `save-exact`, so no `^` ranges). `@types/node` stays `^22.20.5`
+  (22.20.5 is newest in-range; 26.x is a major skip) and `typescript` stays
+  `^5.9.3` (7.0.2 is a major skip). Post-update verification: `npm audit` 0
+  vulnerabilities; typecheck clean; `npm test` 54/54 on vitest 5.1.1; `npm run
+  build` clean (vite 8.3.8, 30 modules). Security-critical resolution unchanged:
+  picomatch 4.0.7, tinypool/@vitest/mocker still via vitest 5.1.1.
