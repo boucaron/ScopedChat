@@ -9,7 +9,7 @@ For setup/usage (stack, commands, structure), see `README.md`.
 
 ## Project identity
 
-- **Name:** `scopedchat` (package.json). Renamed from `forkable-chat-poc`; the GitHub repo path `boucaron/forkable-chat-poc` is unchanged.
+- **Name:** `scopedchat` (package.json). Renamed from `forkable-chat-poc`; the GitHub repo is now `boucaron/ScopedChat`.
 - **Stack:** Vue 3 (`<script setup>`) + Vite 5. No backend of our own — a thin
   SPA that POSTs to a llama.cpp OpenAI-compatible server.
 - **Run:** `npm run dev` (Vite dev server). **Build:** `npm run build`.

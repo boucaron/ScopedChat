@@ -152,7 +152,7 @@ src/
 
 - **`ts-conversion-complete`** — the current TypeScript version (Phases 0–6).
 - **`javascript-version`** — the original JavaScript variant (no TypeScript):
-  [open tag](https://github.com/boucaron/forkable-chat-poc/tree/javascript-version).
+  [open tag](https://github.com/boucaron/ScopedChat/tree/javascript-version).
 
 ## License
 
